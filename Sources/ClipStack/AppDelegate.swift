@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) static weak var shared: AppDelegate?
@@ -31,6 +32,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                             object: nil, queue: .main) { note in
             guard let path = note.object as? String else { return }
             PanelController.shared.snapshot(to: URL(fileURLWithPath: path))
+        }
+        // Scripting hook: "local.clipstack.launchAtLogin" with object "on" or "off" (same as the Settings toggle).
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("local.clipstack.launchAtLogin"),
+                                                            object: nil, queue: .main) { note in
+            let on = (note.object as? String) == "on"
+            do {
+                if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                NSLog("ClipStack launchAtLogin \(on ? "on" : "off") failed: \(error.localizedDescription)")
+            }
+            NSLog("ClipStack launchAtLogin status: \(SMAppService.mainApp.status.rawValue)")
         }
 
         if !Prefs.didOnboard {

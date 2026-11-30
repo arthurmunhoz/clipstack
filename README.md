@@ -56,6 +56,7 @@ Right-click an item for everything else, including **Move to Folder**. Pinned it
 osascript -l JavaScript -e 'ObjC.import("Foundation"); $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserInfoDeliverImmediately("local.clipstack.show", $(), $(), true)'
 ```
 
+`local.clipstack.launchAtLogin` with `"on"` or `"off"` as the object does the same as the Settings toggle.
 `local.clipstack.snapshot` with a file path as the object renders the popup to a PNG (used for development).
 
 ## Code map
