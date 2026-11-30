@@ -14,8 +14,10 @@ final class ClipStore: ObservableObject {
     private let db: Database
 
     private init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ClipStack", isDirectory: true)
+        // CLIPSTACK_DATA_DIR lets a separate instance (e.g. the README screenshot renderer) use its own data.
+        let base = ProcessInfo.processInfo.environment["CLIPSTACK_DATA_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("ClipStack", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         dataDirectory = base
         do {

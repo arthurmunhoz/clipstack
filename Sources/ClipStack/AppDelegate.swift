@@ -10,6 +10,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
         Prefs.registerDefaults()
+        if let dir = ProcessInfo.processInfo.environment["CLIPSTACK_SNAPSHOT_DIR"] {
+            renderSnapshots(into: URL(fileURLWithPath: dir, isDirectory: true))
+            return
+        }
         installMainMenu()
         setUpStatusItem()
 
@@ -48,6 +52,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !Prefs.didOnboard {
             Prefs.didOnboard = true
             if !Paster.hasAccessibility { Paster.requestAccessibility() }
+        }
+    }
+
+    /// Screenshot mode: renders the popup and Settings to PNGs, then quits. No clipboard monitoring,
+    /// hotkeys or menu bar icon. Pair with CLIPSTACK_DATA_DIR so your real history is never shown.
+    private func renderSnapshots(into dir: URL) {
+        let appearance = ProcessInfo.processInfo.environment["CLIPSTACK_APPEARANCE"] ?? "dark"
+        NSApp.appearance = NSAppearance(named: appearance == "light" ? .aqua : .darkAqua)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            PanelController.shared.renderSnapshot(to: dir.appendingPathComponent("popup-\(appearance).png")) {
+                SettingsWindow.renderSnapshot(to: dir.appendingPathComponent("settings-\(appearance).png")) {
+                    NSApp.terminate(nil)
+                }
+            }
         }
     }
 

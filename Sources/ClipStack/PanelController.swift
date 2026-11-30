@@ -68,6 +68,18 @@ final class PanelController: NSObject {
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 
+    /// Lays the popup out invisibly and writes it to a PNG (used for README screenshots).
+    func renderSnapshot(to url: URL, completion: @escaping () -> Void) {
+        model.reset()
+        panel.setContentSize(NSSize(width: 820, height: 500))
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            self.snapshot(to: url)
+            completion()
+        }
+    }
+
     private func position(anchor: NSRect?) {
         let size = panel.frame.size
         let point: NSPoint

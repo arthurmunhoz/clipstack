@@ -6,6 +6,24 @@ import SwiftUI
 enum SettingsWindow {
     private static var window: NSWindow?
 
+    /// Lays Settings out invisibly and writes it to a PNG (used for README screenshots).
+    static func renderSnapshot(to url: URL, completion: @escaping () -> Void) {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 900),
+                         styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: SettingsView())
+        w.alphaValue = 0
+        w.orderFrontRegardless()
+        window = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            if let view = w.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+            }
+            completion()
+        }
+    }
+
     static func show() {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640),
@@ -33,7 +51,9 @@ struct SettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var excluded = Prefs.excludedApps
-    @State private var axTrusted = AXIsProcessTrusted()
+    // Screenshot mode runs from the shell, where the permission check reflects the shell, not ClipStack.
+    private static let snapshotMode = ProcessInfo.processInfo.environment["CLIPSTACK_SNAPSHOT_DIR"] != nil
+    @State private var axTrusted = AXIsProcessTrusted() || SettingsView.snapshotMode
     @State private var confirmClear = false
     @ObservedObject private var store = ClipStore.shared
 
@@ -130,7 +150,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 480, minHeight: 560)
-        .onReceive(ticker) { _ in axTrusted = AXIsProcessTrusted() }
+        .onReceive(ticker) { _ in axTrusted = AXIsProcessTrusted() || SettingsView.snapshotMode }
         .onChange(of: popupKey) { _, new in
             Prefs.popupHotKey = new
             applyHotKeys()
