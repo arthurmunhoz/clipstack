@@ -162,7 +162,7 @@ struct KeyboardView: View {
 
     private var fullAccessNeeded: some View {
         VStack(spacing: 10) {
-            Image(systemName: "lock.shield").font(.title).foregroundStyle(accent)
+            Image(systemName: "lock.shield").font(.title).foregroundStyle(Color(uiColor: .clipStackTint))
             Text("Turn on Full Access").font(.headline)
             Text("Settings → General → Keyboard → Keyboards → ClipStack → Allow Full Access. ClipStack needs it to read your history; it never records what you type.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -197,11 +197,21 @@ private struct KeyRow: View {
                     .frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 6))
             } else {
                 Image(systemName: SourceStyle.symbol(for: item))
-                    .font(.footnote).foregroundStyle(Color(uiColor: .clipStack)).frame(width: 20)
+                    .font(.footnote).foregroundStyle(Color(uiColor: .clipStackTint)).frame(width: 20)
             }
-            Text(item.kind == .image ? item.title : item.snippet.trimmingCharacters(in: .whitespacesAndNewlines))
-                .font(.callout).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
-                .foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: 1) {
+                if let label = item.label {
+                    HStack(spacing: 5) {
+                        Circle().frame(width: 5, height: 5)
+                        Text(label).font(.footnote.weight(.semibold)).lineLimit(1)
+                    }
+                    .foregroundStyle(Color(uiColor: .clipStackTint))
+                }
+                Text(item.kind == .image ? item.title : item.snippet.trimmingCharacters(in: .whitespacesAndNewlines))
+                    .font(.callout).lineLimit(item.label == nil ? 2 : 1).truncationMode(.middle)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(.primary)
+            }
             Spacer(minLength: 0)
             if item.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.orange) }
         }

@@ -12,6 +12,7 @@ struct ItemDetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     content
                     VStack(spacing: 0) {
+                        if let l = item.label { row("Label", l) }
                         row("Type", item.kind.label)
                         row("From", item.sourceName ?? "Unknown", symbol: SourceStyle.symbol(for: item))
                         row("Copied", item.created.formatted(date: .abbreviated, time: .shortened))
@@ -25,7 +26,7 @@ struct ItemDetailView: View {
                 .padding()
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(item.kind.label)
+            .navigationTitle(item.label ?? item.kind.label)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }

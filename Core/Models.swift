@@ -31,6 +31,8 @@ struct ClipItem: Identifiable, Equatable {
     var uuid: String
     var kind: ClipKind
     var title: String
+    /// Name the user gave the item, if any.
+    var label: String?
     /// Lowercased, truncated text used for searching (includes source app name).
     var searchKey: String
     /// Start of the text (first 400 characters), for list previews.
@@ -44,6 +46,8 @@ struct ClipItem: Identifiable, Equatable {
     var pinned: Bool
     var folderID: Int64?
     var size: Int
+    /// Position in the Pinned list (smaller is higher).
+    var pinOrder: Double? = nil
 
     var isFromiPhone: Bool { sourceBundle == ClipSource.iOSBundle }
 }

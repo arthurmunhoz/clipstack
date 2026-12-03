@@ -40,9 +40,9 @@ struct ClipProvider: TimelineProvider {
         let items = (pinnedOnly ? store.items.filter(\.pinned) : store.items).prefix(8)
         return ClipEntry(date: .now, rows: items.map { item in
             .init(id: item.uuid,
-                  text: item.kind == .image ? item.title
+                  text: item.label ?? (item.kind == .image ? item.title
                       : item.snippet.split(whereSeparator: \.isNewline).first.map(String.init)?
-                          .trimmingCharacters(in: .whitespaces) ?? item.title,
+                          .trimmingCharacters(in: .whitespaces) ?? item.title),
                   symbol: SourceStyle.symbol(for: item), isImage: item.kind == .image, pinned: item.pinned,
                   thumb: item.kind == .image ? ImageCache.shared.thumbnail(item) : nil)
         })

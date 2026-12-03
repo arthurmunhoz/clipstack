@@ -150,6 +150,7 @@ final class PanelController: NSObject {
         case "p": if let item = model.selectedItem { togglePin(item) }
         case "t": if let item = model.selectedItem { showTransformMenu(for: item) }
         case "e": if let item = model.selectedItem { edit(item) }
+        case "l": if let item = model.selectedItem { editLabel(item) }
         case "k": if let item = model.selectedItem { addToQueue(item) }
         case "w": close()
         case ",": close(); SettingsWindow.show()
@@ -172,6 +173,16 @@ final class PanelController: NSObject {
     }
 
     func togglePin(_ item: ClipItem) { ClipStore.shared.setPinned(item.id, !item.pinned) }
+
+    /// Names an item ("AWS staging key") so you know what it is later. Labels are searchable.
+    func editLabel(_ item: ClipItem) {
+        guard let label = prompt(title: item.label == nil ? "Add Label" : "Change Label",
+                                 message: "Name this item so you know what it is later. Labels are searchable.",
+                                 initial: item.label ?? "") else { return }
+        ClipStore.shared.setLabel(item.id, label)
+    }
+
+    func removeLabel(_ item: ClipItem) { ClipStore.shared.setLabel(item.id, nil) }
 
     func delete(_ item: ClipItem) {
         let index = model.selectedIndex

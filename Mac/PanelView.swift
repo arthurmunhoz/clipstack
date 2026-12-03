@@ -57,6 +57,7 @@ struct PanelView: View {
             hint("⌘T", "Transform")
             hint("⌘P", "Pin")
             hint("⌘E", "Edit")
+            hint("⌘L", "Label")
             hint("⌘K", "Queue")
             hint("⌘⌫", "Delete")
             hint("⇥", "Tabs")
@@ -198,6 +199,10 @@ private struct RowMenu: View {
         }
         Divider()
         Button(item.pinned ? "Unpin" : "Pin") { controller.togglePin(item) }
+        Button(item.label == nil ? "Add Label…" : "Change Label…") { controller.editLabel(item) }
+        if item.label != nil {
+            Button("Remove Label") { controller.removeLabel(item) }
+        }
         Menu("Move to Folder") {
             Button("None (history)") { controller.move(item, to: nil) }
             if !folders.isEmpty { Divider() }
@@ -210,6 +215,18 @@ private struct RowMenu: View {
         Button("Add to Paste Queue") { controller.addToQueue(item) }
         Divider()
         Button("Delete", role: .destructive) { controller.delete(item) }
+    }
+}
+
+/// A user label in front of the item: a small dot and the name, in the accent color.
+struct LabelTag: View {
+    let text: String
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().frame(width: 5, height: 5)
+            Text(text).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+        }
+        .foregroundStyle(Color(red: 0.55, green: 0.45, blue: 1.0))
     }
 }
 
@@ -235,8 +252,10 @@ private struct ClipRow: View {
                         .frame(maxWidth: 220, maxHeight: 54, alignment: .leading)
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
+                if let label = item.label { LabelTag(text: label) }
                 Text(item.title.isEmpty ? " " : item.title)
                     .font(.system(size: 13))
+                    .foregroundStyle(item.label == nil ? .primary : .secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text(meta)
@@ -259,6 +278,7 @@ private struct ClipRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 7)
                 .fill(selected ? Color.accentColor.opacity(0.28) : Color.clear)
@@ -343,6 +363,7 @@ private struct PreviewPane: View {
 
     private func details(_ item: ClipItem) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
+            if let l = item.label { row("Label", l) }
             row("Type", item.kind.label)
             if let s = item.sourceName { row("From", s) }
             row("Copied", item.created.formatted(date: .abbreviated, time: .shortened))

@@ -19,7 +19,16 @@ enum Search {
     static func items(_ all: [ClipItem], in tab: PanelTab) -> [ClipItem] {
         switch tab {
         case .all: return all
-        case .pinned: return all.filter(\.pinned)
+        case .pinned:
+            // Arranged order first; pins that were never placed keep most-recent-first below them.
+            return all.filter(\.pinned).enumerated().sorted { a, b in
+                switch (a.element.pinOrder, b.element.pinOrder) {
+                case let (x?, y?): return x != y ? x < y : a.offset < b.offset
+                case (_?, nil): return true
+                case (nil, _?): return false
+                case (nil, nil): return a.offset < b.offset
+                }
+            }.map(\.element)
         case .folder(let f): return all.filter { $0.folderID == f }
         }
     }

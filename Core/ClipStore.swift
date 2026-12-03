@@ -18,6 +18,10 @@ struct SyncClip {
     var size: Int
     var thumb: Data?
     var modified: Date
+    /// A name the user gave the item ("AWS staging key"), nil if none.
+    var label: String?
+    /// Position in the Pinned list (smaller is higher), nil if never placed.
+    var pinOrder: Double?
     /// nil when the payload wasn't transferred (too large); existing local data is kept.
     var reps: [PasteboardItemReps]?
     var systemFields: Data?
@@ -153,6 +157,16 @@ final class ClipStore: ObservableObject {
             }
             try db.exec("PRAGMA foreign_keys=ON")
         }
+
+        // Version 3: user labels.
+        if version < 3 {
+            try db.exec("ALTER TABLE items ADD COLUMN label TEXT; PRAGMA user_version = 3;")
+        }
+
+        // Version 4: user-arranged order of pinned items.
+        if version < 4 {
+            try db.exec("ALTER TABLE items ADD COLUMN pin_order REAL; PRAGMA user_version = 4;")
+        }
     }
 
     // MARK: Loading
@@ -164,7 +178,7 @@ final class ClipStore: ObservableObject {
             SELECT id, kind, substr(text, 1, 3000), title, source_bundle, source_name,
                    created, last_used, use_count, pinned, folder_id, size,
                    length(substr(text, 1, 20000)) - length(replace(substr(text, 1, 20000), char(10), '')),
-                   uuid
+                   uuid, label, pin_order
             FROM items ORDER BY last_used DESC
             """) { r in
             let text = r.text(2) ?? ""
@@ -174,7 +188,8 @@ final class ClipStore: ObservableObject {
                 uuid: r.text(13) ?? "",
                 kind: ClipKind(rawValue: Int(r.int(1))) ?? .text,
                 title: r.text(3) ?? "",
-                searchKey: (text + " " + (source ?? "")).lowercased(),
+                label: r.text(14),
+                searchKey: ((r.text(14) ?? "") + " " + text + " " + (source ?? "")).lowercased(),
                 snippet: String(text.prefix(400)),
                 lineCount: Int(r.int(12)) + 1,
                 sourceBundle: r.text(4),
@@ -184,7 +199,8 @@ final class ClipStore: ObservableObject {
                 useCount: Int(r.int(8)),
                 pinned: r.int(9) != 0,
                 folderID: r.isNull(10) ? nil : r.int(10),
-                size: Int(r.int(11))
+                size: Int(r.int(11)),
+                pinOrder: r.isNull(15) ? nil : r.double(15)
             ))
         }
         var loadedFolders: [Folder] = []
@@ -297,9 +313,33 @@ final class ClipStore: ObservableObject {
         localChange()
     }
 
+    /// Newly pinned items go to the top of the Pinned list.
     func setPinned(_ id: Int64, _ pinned: Bool) {
-        try? db.execute("UPDATE items SET pinned = ?, modified = ?, dirty = 1 WHERE id = ?",
-                        [.int(pinned ? 1 : 0), .double(now), .int(id)])
+        var top: Double = 0
+        try? db.query("SELECT min(pin_order) FROM items WHERE pinned = 1") { if !$0.isNull(0) { top = $0.double(0) } }
+        try? db.execute("UPDATE items SET pinned = ?, pin_order = ?, modified = ?, dirty = 1 WHERE id = ?",
+                        [.int(pinned ? 1 : 0), pinned ? .double(top - 1) : .null, .double(now), .int(id)])
+        localChange()
+    }
+
+    /// Saves the Pinned list in this order (after a drag). Only items whose position changed are synced.
+    func setPinnedOrder(_ ids: [Int64]) {
+        let current = Dictionary(items.map { ($0.id, $0.pinOrder) }, uniquingKeysWith: { a, _ in a })
+        try? db.transaction {
+            for (i, id) in ids.enumerated() where current[id] != Double(i) {
+                try db.execute("UPDATE items SET pin_order = ?, modified = ?, dirty = 1 WHERE id = ?",
+                               [.double(Double(i)), .double(now), .int(id)])
+            }
+        }
+        localChange()
+    }
+
+    /// Names an item. Empty or whitespace removes the label.
+    func setLabel(_ id: Int64, _ label: String?) {
+        let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (trimmed?.isEmpty ?? true) ? nil : String(trimmed!.prefix(120))
+        try? db.execute("UPDATE items SET label = ?, modified = ?, dirty = 1 WHERE id = ?",
+                        [.text(value), .double(now), .int(id)])
         localChange()
     }
 
@@ -449,7 +489,7 @@ final class ClipStore: ObservableObject {
         var itemID: Int64 = 0
         try? db.query("""
             SELECT i.id, i.hash, i.kind, i.text, i.title, i.source_bundle, i.source_name, i.created, i.last_used,
-                   i.use_count, i.pinned, f.uuid, i.size, i.thumb, i.modified, i.ck_system
+                   i.use_count, i.pinned, f.uuid, i.size, i.thumb, i.modified, i.ck_system, i.label, i.pin_order
             FROM items i LEFT JOIN folders f ON f.id = i.folder_id WHERE i.uuid = ?
             """, [.text(uuid)]) { r in
             itemID = r.int(0)
@@ -458,7 +498,7 @@ final class ClipStore: ObservableObject {
                 text: r.text(3), title: r.text(4) ?? "", sourceBundle: r.text(5), sourceName: r.text(6),
                 created: Date(timeIntervalSince1970: r.double(7)), lastUsed: Date(timeIntervalSince1970: r.double(8)),
                 useCount: Int(r.int(9)), pinned: r.int(10) != 0, folderUUID: r.text(11), size: Int(r.int(12)),
-                thumb: r.blob(13), modified: Date(timeIntervalSince1970: r.double(14)), reps: nil,
+                thumb: r.blob(13), modified: Date(timeIntervalSince1970: r.double(14)), label: r.text(16), pinOrder: r.isNull(17) ? nil : r.double(17), reps: nil,
                 systemFields: r.blob(15))
         }
         guard var result = clip else { return nil }
@@ -520,22 +560,22 @@ final class ClipStore: ObservableObject {
                 .text(c.sourceBundle), .text(c.sourceName), .double(c.created.timeIntervalSince1970),
                 .double(c.lastUsed.timeIntervalSince1970), .int(Int64(c.useCount)), .int(c.pinned ? 1 : 0),
                 .int(folderID), .int(Int64(c.size)), .blob(c.thumb), .double(c.modified.timeIntervalSince1970),
-                .blob(c.systemFields),
+                .blob(c.systemFields), .text(c.label), c.pinOrder.map { .double($0) } ?? .null,
             ]
             let itemID: Int64
             if let l = local {
                 try db.execute("""
                     UPDATE items SET hash = ?, kind = ?, text = ?, title = ?, source_bundle = ?, source_name = ?,
                         created = ?, last_used = ?, use_count = ?, pinned = ?, folder_id = ?, size = ?, thumb = ?,
-                        modified = ?, ck_system = ?, dirty = 0
+                        modified = ?, ck_system = ?, label = ?, pin_order = ?, dirty = 0
                     WHERE id = ?
                     """, fields + [.int(l.id)])
                 itemID = l.id
             } else {
                 try db.execute("""
                     INSERT INTO items(hash, kind, text, title, source_bundle, source_name, created, last_used,
-                        use_count, pinned, folder_id, size, thumb, modified, ck_system, uuid, dirty)
-                    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                        use_count, pinned, folder_id, size, thumb, modified, ck_system, label, pin_order, uuid, dirty)
+                    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                     """, fields + [.text(c.uuid)])
                 itemID = db.lastInsertID
             }

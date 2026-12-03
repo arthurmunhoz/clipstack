@@ -244,6 +244,8 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
         r["modified"] = c.modified
         r.encryptedValues["hash"] = c.hash
         r.encryptedValues["title"] = c.title
+        r.encryptedValues["label"] = c.label
+        r["pinOrder"] = c.pinOrder
         r.encryptedValues["sourceName"] = c.sourceName
         r.encryptedValues["sourceBundle"] = c.sourceBundle
         r.encryptedValues["thumb"] = c.thumb
@@ -313,6 +315,8 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
             size: record["size"] as? Int ?? 0,
             thumb: record.encryptedValues["thumb"] as? Data,
             modified: modified,
+            label: record.encryptedValues["label"] as? String,
+            pinOrder: record["pinOrder"] as? Double,
             reps: reps,
             systemFields: system))
     }

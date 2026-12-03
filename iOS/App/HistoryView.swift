@@ -14,7 +14,14 @@ struct HistoryView: View {
     @State private var detail: ClipItem?
     @State private var editing: ClipItem?
     @State private var newFolderFor: ClipItem?
+    @State private var labelFor: ClipItem?
+    @State private var labelText = ""
+    @State private var labelAfterPin = false
     @State private var clipboardChanged = false
+    @State private var editMode: EditMode = .inactive
+
+    /// The Pinned list can be arranged by dragging (not while searching).
+    private var canReorder: Bool { tab == .pinned && query.isEmpty && visible.count > 1 }
 
     private var visible: [ClipItem] { Search.filter(Search.items(store.items, in: tab), query) }
 
@@ -30,9 +37,12 @@ struct HistoryView: View {
                     Button { copy(item) } label: { ClipRow(item: item) }
                         .buttonStyle(.plain)
                         .swipeActions(edge: .leading) {
-                            Button { store.setPinned(item.id, !item.pinned) } label: {
+                            Button { togglePin(item) } label: {
                                 Label(item.pinned ? "Unpin" : "Pin", systemImage: item.pinned ? "pin.slash" : "pin")
                             }.tint(.orange)
+                            Button { askLabel(item) } label: {
+                                Label("Label", systemImage: "tag")
+                            }.tint(Color(uiColor: .clipStack))
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { store.delete(item.id) } label: {
@@ -41,15 +51,27 @@ struct HistoryView: View {
                         }
                         .contextMenu { menu(for: item) } preview: { ClipPreview(item: item) }
                 }
+                .onMove(perform: canReorder ? movePinned : nil)
             }
+            .environment(\.editMode, $editMode)
+            .onChange(of: tab) { _, _ in editMode = .inactive }
             .listStyle(.plain)
             .overlay { emptyState }
             .safeAreaInset(edge: .top, spacing: 0) { TabStrip(tab: $tab, folders: store.folders) }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search history")
             .navigationTitle("ClipStack")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showSettings = true } label: { SyncBadge(status: sync.status) }
+                }
+                if canReorder || editMode.isEditing {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(editMode.isEditing ? "Done" : "Reorder") {
+                            withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                        }
+                        .fontWeight(editMode.isEditing ? .semibold : .regular)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     PasteButton(supportedContentTypes: [.image, .url, .plainText]) { providers in
@@ -66,6 +88,15 @@ struct HistoryView: View {
             .sheet(item: $editing) { EditTextView(item: $0) }
             .alert("New Folder", isPresented: Binding(get: { newFolderFor != nil }, set: { if !$0 { newFolderFor = nil } }),
                    actions: { NewFolderAlert(item: newFolderFor) }, message: { Text("The item will be moved into it.") })
+            .alert(labelAfterPin ? "Pinned. Add a label?" : (labelFor?.label == nil ? "Add Label" : "Change Label"),
+                   isPresented: Binding(get: { labelFor != nil }, set: { if !$0 { labelFor = nil } })) {
+                TextField("e.g. AWS staging key", text: $labelText)
+                    .textInputAutocapitalization(.sentences)
+                Button(labelAfterPin ? "Skip" : "Cancel", role: .cancel) {}
+                Button("Save") { if let item = labelFor { store.setLabel(item.id, labelText) } }
+            } message: {
+                Text("Name it so you know what it is later. Labels sync to your Mac and are searchable.")
+            }
             .overlay(alignment: .bottom) {
                 if let m = toast.message { ToastView(message: m).padding(.bottom, 24) }
             }
@@ -116,8 +147,14 @@ struct HistoryView: View {
             }
         }
         Divider()
-        Button { store.setPinned(item.id, !item.pinned) } label: {
+        Button { togglePin(item) } label: {
             Label(item.pinned ? "Unpin" : "Pin", systemImage: item.pinned ? "pin.slash" : "pin")
+        }
+        Button { askLabel(item) } label: {
+            Label(item.label == nil ? "Add Label…" : "Change Label…", systemImage: "tag")
+        }
+        if item.label != nil {
+            Button { store.setLabel(item.id, nil) } label: { Label("Remove Label", systemImage: "tag.slash") }
         }
         Menu {
             Button { store.setFolder(item.id, nil) } label: {
@@ -136,6 +173,26 @@ struct HistoryView: View {
     }
 
     // MARK: Actions
+
+    private func movePinned(from source: IndexSet, to destination: Int) {
+        var order = visible
+        order.move(fromOffsets: source, toOffset: destination)
+        store.setPinnedOrder(order.map(\.id))
+    }
+
+    /// Pinning an unlabeled item offers to name it, since pinned things are kept to be found later.
+    private func togglePin(_ item: ClipItem) {
+        store.setPinned(item.id, !item.pinned)
+        if !item.pinned && item.label == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { askLabel(item, afterPin: true) }
+        }
+    }
+
+    private func askLabel(_ item: ClipItem, afterPin: Bool = false) {
+        labelText = item.label ?? ""
+        labelAfterPin = afterPin
+        labelFor = item
+    }
 
     private func copy(_ item: ClipItem, plain: Bool = false) {
         if Clipboard.copy(item, plainText: plain) {
@@ -203,7 +260,7 @@ struct ClipboardBanner: View {
         HStack(spacing: 12) {
             Image(systemName: "doc.on.clipboard.fill")
                 .font(.title2)
-                .foregroundStyle(Color(uiColor: .clipStack))
+                .foregroundStyle(Color(uiColor: .clipStackTint))
             VStack(alignment: .leading, spacing: 2) {
                 Text("New on your clipboard").font(.subheadline.weight(.semibold))
                 Text("Save it to ClipStack and your Mac.").font(.caption).foregroundStyle(.secondary)
@@ -263,9 +320,16 @@ struct ClipRow: View {
         HStack(spacing: 12) {
             leading
             VStack(alignment: .leading, spacing: 3) {
+                if let label = item.label {
+                    HStack(spacing: 6) {
+                        Circle().frame(width: 6, height: 6)
+                        Text(label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }
+                    .foregroundStyle(Color(uiColor: .clipStackTint))
+                }
                 Text(item.kind == .image ? item.title : item.preview)
                     .font(item.looksLikeCode ? .system(.subheadline, design: .monospaced) : .subheadline)
-                    .lineLimit(3)
+                    .lineLimit(item.label == nil ? 3 : 2)
                     .foregroundStyle(.primary)
                 HStack(spacing: 4) {
                     Image(systemName: SourceStyle.symbol(for: item))
@@ -292,7 +356,7 @@ struct ClipRow: View {
         } else {
             Image(systemName: item.kind.symbol)
                 .font(.body)
-                .foregroundStyle(Color(uiColor: .clipStack))
+                .foregroundStyle(Color(uiColor: .clipStackTint))
                 .frame(width: 36, height: 36)
                 .background(Color(uiColor: .clipStack).opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }

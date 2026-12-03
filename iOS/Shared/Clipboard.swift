@@ -158,4 +158,8 @@ enum SourceStyle {
 extension UIColor {
     /// Brand color, from the app icon's gradient.
     static let clipStack = UIColor(red: 0.42, green: 0.40, blue: 0.97, alpha: 1)
+    /// Brand color for icons and text: lighter in dark mode so it stays readable on dark gray.
+    static let clipStackTint = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.72, green: 0.71, blue: 1.0, alpha: 1)
+        : UIColor(red: 0.36, green: 0.33, blue: 0.90, alpha: 1) }
 }
