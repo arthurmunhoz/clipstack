@@ -1,10 +1,25 @@
+import Combine
 import SwiftUI
 import UIKit
 
 /// The ClipStack keyboard: your history as a keyboard. Tap an item to type it into any app.
 final class KeyboardViewController: UIInputViewController {
     private var host: UIHostingController<KeyboardView>?
+    private let typing = TypingKeyboardView()
     private let model = KeyboardModel()
+    private var modeObserver: AnyCancellable?
+
+    /// A UIInputView that opts in to the system keyboard click sound.
+    final class ClickInputView: UIInputView, UIInputViewAudioFeedback {
+        var enableInputClicksWhenVisible: Bool { true }
+    }
+
+    override func loadView() {
+        let v = ClickInputView(frame: CGRect(x: 0, y: 0, width: 320, height: 290), inputViewStyle: .keyboard)
+        v.allowsSelfSizing = true
+        inputView = v
+        view = v
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -12,32 +27,83 @@ final class KeyboardViewController: UIInputViewController {
             insert: { [weak self] in self?.textDocumentProxy.insertText($0) },
             deleteBackward: { [weak self] in self?.textDocumentProxy.deleteBackward() },
             nextKeyboard: { [weak self] in self?.advanceToNextInputMode() },
-            returnKey: { [weak self] in self?.textDocumentProxy.insertText("\n") }
+            returnKey: { [weak self] in self?.textDocumentProxy.insertText("\n") },
+            contextBefore: { [weak self] in self?.textDocumentProxy.documentContextBeforeInput }
         )
+        typing.actions = TypingKeyboardView.Actions(
+            insert: { [weak self] in self?.textDocumentProxy.insertText($0) },
+            deleteBackward: { [weak self] in self?.textDocumentProxy.deleteBackward() },
+            contextBefore: { [weak self] in self?.textDocumentProxy.documentContextBeforeInput },
+            showClips: { [weak self] in self?.model.mode = .clips },
+            globe: { [weak self] view, event in
+                guard let self, let event else { return }
+                self.handleInputModeList(from: view, with: event)
+            }
+        )
+
         let host = UIHostingController(rootView: KeyboardView(model: model, controller: self))
         host.view.backgroundColor = .clear
         host.sizingOptions = []
         addChild(host)
-        view.addSubview(host.view)
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            host.view.topAnchor.constraint(equalTo: view.topAnchor),
-            host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-        let height = view.heightAnchor.constraint(equalToConstant: 290)
+        for sub in [host.view!, typing] {
+            view.addSubview(sub)
+            sub.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                sub.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                sub.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                sub.topAnchor.constraint(equalTo: view.topAnchor),
+                sub.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+        }
+        let height = view.heightAnchor.constraint(equalToConstant: 262)
         height.priority = .defaultHigh
         height.isActive = true
         host.didMove(toParent: self)
         self.host = host
+
+        // dropFirst: the initial value isn't a user choice and mustn't overwrite the saved mode.
+        modeObserver = model.$mode.dropFirst().receive(on: RunLoop.main).sink { [weak self] mode in self?.show(mode) }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model.hasFullAccess = hasFullAccess
         model.showsGlobe = needsInputModeSwitchKey
+        typing.hasFullAccess = hasFullAccess
+        typing.showsGlobe = needsInputModeSwitchKey
         model.load()
+        typing.setRecent(model.items.prefix(3).map { item in
+            (title: item.label ?? (item.kind == .image ? "Image" : item.snippet
+                .trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines).first ?? item.title),
+             thumb: item.kind == .image ? ImageCache.shared.thumbnail(item) : nil,
+             text: { [weak self] in
+                 guard item.kind != .image else {
+                     // Keyboards can only type text, so images go on the clipboard to paste.
+                     Clipboard.copy(item)
+                     ClipStore.shared.touch(item.id)
+                     self?.typing.showToast("Image copied — hold the text field and tap Paste")
+                     return nil
+                 }
+                 ClipStore.shared.touch(item.id)
+                 return ClipStore.shared.fullText(item.id)
+             })
+        })
+        typing.reset()
+        // Reopen in the mode last used (letters or history). Without Full Access only typing works.
+        let saved = UserDefaults.standard.string(forKey: "keyboardMode").flatMap(KeyboardModel.Mode.init) ?? .clips
+        model.mode = hasFullAccess ? saved : .typing
+    }
+
+    override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        typing.updateAutoShift()
+    }
+
+    private func show(_ mode: KeyboardModel.Mode) {
+        if hasFullAccess { UserDefaults.standard.set(mode.rawValue, forKey: "keyboardMode") }
+        typing.isHidden = mode != .typing
+        host?.view.isHidden = mode == .typing
+        if mode == .typing { typing.updateAutoShift() }
     }
 
     /// Shows the system keyboard list on long-press of the globe key.
@@ -51,6 +117,7 @@ struct KeyboardActions {
     var deleteBackward: () -> Void = {}
     var nextKeyboard: () -> Void = {}
     var returnKey: () -> Void = {}
+    var contextBefore: () -> String? = { nil }
 }
 
 final class KeyboardModel: ObservableObject {
@@ -61,6 +128,9 @@ final class KeyboardModel: ObservableObject {
     @Published var tab: PanelTab = .all
     @Published var flash: String?
     var actions = KeyboardActions()
+
+    enum Mode: String { case clips, typing }
+    @Published var mode: Mode = .clips
 
     var visible: [ClipItem] { Search.items(items, in: tab) }
 
@@ -143,21 +213,41 @@ struct KeyboardView: View {
         .buttonStyle(.plain)
     }
 
+    @State private var scrolledFromTop = false
+    @State private var moreBelow = false
+
     private var list: some View {
-        ScrollView {
-            LazyVStack(spacing: 6) {
-                if model.visible.isEmpty {
-                    Text(model.tab == .all ? "Nothing copied yet." : "No items here.")
-                        .font(.footnote).foregroundStyle(.secondary).padding(.top, 40)
+        GeometryReader { viewport in
+            ScrollView {
+                LazyVStack(spacing: 6) {
+                    if model.visible.isEmpty {
+                        Text(model.tab == .all ? "Nothing copied yet." : "No items here.")
+                            .font(.footnote).foregroundStyle(.secondary).padding(.top, 40)
+                    }
+                    ForEach(model.visible.prefix(200)) { item in
+                        Button { model.choose(item) } label: { KeyRow(item: item) }
+                            .buttonStyle(KeyPressStyle())
+                    }
                 }
-                ForEach(model.visible.prefix(200)) { item in
-                    Button { model.choose(item) } label: { KeyRow(item: item) }
-                        .buttonStyle(KeyPressStyle())
-                }
+                .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 6)
+                .background(GeometryReader { content in
+                    Color.clear.preference(key: ScrollMetrics.self,
+                                           value: [content.frame(in: .named("clips")).minY, content.size.height])
+                })
             }
-            .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 6)
+            .coordinateSpace(name: "clips")
+            .noEdgeBlur()
+            .onPreferenceChange(ScrollMetrics.self) { m in
+                guard m.count == 2 else { return }
+                let top = m[0] < -1
+                let below = m[0] + m[1] > viewport.size.height + 1
+                if top != scrolledFromTop { withAnimation(.easeOut(duration: 0.15)) { scrolledFromTop = top } }
+                if below != moreBelow { withAnimation(.easeOut(duration: 0.15)) { moreBelow = below } }
+            }
+            // Soft fade at an edge only when there's more to scroll that way.
+            .mask(EdgeFade(top: scrolledFromTop, bottom: moreBelow))
         }
-        .noEdgeBlur()
+        .padding(.bottom, 8)
     }
 
     private var fullAccessNeeded: some View {
@@ -166,6 +256,7 @@ struct KeyboardView: View {
             Text("Turn on Full Access").font(.headline)
             Text("Settings → General → Keyboard → Keyboards → ClipStack → Allow Full Access. ClipStack needs it to read your history; it never records what you type.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("You can still type with the ABC key.").font(.caption).foregroundStyle(.secondary)
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,6 +264,8 @@ struct KeyboardView: View {
 
     private var bottomRow: some View {
         HStack(spacing: 6) {
+            SystemKey(symbol: "keyboard", label: "ABC", dark: true) { model.mode = .typing }
+                .frame(width: 54)
             if model.showsGlobe {
                 GlobeKey(controller: controller)
                     .frame(width: 44, height: 42)
@@ -230,7 +323,7 @@ enum KeyColor {
         ? UIColor(white: 1, alpha: 0.45) : UIColor(white: 0.82, alpha: 1) })
 }
 
-private struct KeyPressStyle: ButtonStyle {
+struct KeyPressStyle: ButtonStyle {
     var dark = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -300,7 +393,7 @@ private struct RepeatKey: View {
 }
 
 /// The globe key. A UIKit button so long-press shows the system keyboard list.
-private struct GlobeKey: UIViewRepresentable {
+struct GlobeKey: UIViewRepresentable {
     weak var controller: KeyboardViewController?
 
     func makeUIView(context: Context) -> UIButton {
@@ -317,6 +410,28 @@ private struct GlobeKey: UIViewRepresentable {
     func updateUIView(_ uiView: UIButton, context: Context) {}
 }
 
-extension KeyboardViewController: UIInputViewAudioFeedback {
-    var enableInputClicksWhenVisible: Bool { true }
+
+private struct ScrollMetrics: PreferenceKey {
+    static let defaultValue: [CGFloat] = []
+    static func reduce(value: inout [CGFloat], nextValue: () -> [CGFloat]) {
+        let next = nextValue()
+        if !next.isEmpty { value = next }
+    }
+}
+
+/// Mask that fades the list out over a short band at the top and/or bottom.
+private struct EdgeFade: View {
+    let top: Bool
+    let bottom: Bool
+    private let band: CGFloat = 26
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.black.opacity(top ? 0.1 : 1), .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: band)
+            Color.black
+            LinearGradient(colors: [.black, .black.opacity(bottom ? 0.1 : 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: band)
+        }
+    }
 }
