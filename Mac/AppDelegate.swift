@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
+        Prefs.migrateFromOldBundleID()
         Prefs.registerDefaults()
         if let dir = ProcessInfo.processInfo.environment["CLIPSTACK_SNAPSHOT_DIR"] {
             renderSnapshots(into: URL(fileURLWithPath: dir, isDirectory: true))
@@ -25,6 +26,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ClipboardMonitor.shared.start()
         registerHotKeys()
         _ = PanelController.shared
+
+        // iCloud sync with the iPhone app. Pushes wake the engine; the timer is a fallback.
+        CloudSync.shared.start()
+        NSApp.registerForRemoteNotifications()
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+            Task { await CloudSync.shared.syncNow() }
+        }
 
         // Scripting hook: post "local.clipstack.show" (e.g. from Shortcuts or a script) to open the popup.
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("local.clipstack.show"),

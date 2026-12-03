@@ -111,7 +111,7 @@ final class ClipboardMonitor {
         }
 
         if let s = string, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            var c = Self.textCapture(s, sourceBundle: bundle, sourceName: sourceName)
+            var c = Capture.plainText(s, sourceBundle: bundle, sourceName: sourceName)
             c.kind = hasRich ? .richText : .text
             c.reps = allReps
             c.size = totalBytes
@@ -131,23 +131,6 @@ final class ClipboardMonitor {
         }
 
         return nil
-    }
-
-    /// A plain-text capture (also used for edited and transformed items).
-    static func textCapture(_ s: String, sourceBundle: String?, sourceName: String?) -> Capture {
-        let data = Data(s.utf8)
-        return Capture(kind: .text, text: s, title: title(for: s),
-                       hash: ClipStore.sha256(Data("text:".utf8) + data),
-                       reps: [[PasteboardRep(type: NSPasteboard.PasteboardType.string.rawValue, data: data)]],
-                       thumb: nil, size: data.count,
-                       sourceBundle: sourceBundle, sourceName: sourceName)
-    }
-
-    static func title(for s: String) -> String {
-        let line = s.split(whereSeparator: \.isNewline)
-            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? Substring(s)
-        let t = line.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\t", with: " ")
-        return String(t.prefix(300))
     }
 
     static func thumbnail(_ image: NSImage, maxDimension: CGFloat = 360) -> Data? {

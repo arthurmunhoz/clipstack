@@ -1,0 +1,98 @@
+import SwiftUI
+import UIKit
+
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var store = ClipStore.shared
+    @ObservedObject private var sync = CloudSync.shared
+    @AppStorage("historyLimit", store: SharedDefaults.store) private var historyLimit = 1000
+    @State private var syncEnabled = CloudSync.isEnabled
+    @State private var confirmClear = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle(isOn: $syncEnabled) { Label("Sync with iCloud", systemImage: "icloud") }
+                    if syncEnabled {
+                        HStack {
+                            SyncBadge(status: sync.status)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(sync.status.label)
+                                if let last = sync.lastSync {
+                                    Text("Last synced \(SourceStyle.age(last))").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Button("Sync Now") { Task { await sync.syncNow() } }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                } header: { Text("iCloud") } footer: {
+                    Text("Your history syncs through your private iCloud with ClipStack on your Mac, in both directions. Only you can see it.")
+                }
+
+                Section {
+                    Step(n: 1, text: "Open **Settings → General → Keyboard → Keyboards**.")
+                    Step(n: 2, text: "Tap **Add New Keyboard…** and choose **ClipStack**.")
+                    Step(n: 3, text: "Tap **ClipStack** and turn on **Allow Full Access**, so it can read your history.")
+                    Step(n: 4, text: "In any app, hold 🌐 and pick ClipStack. Tap an item to type it.")
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    } label: { Label("Open Settings", systemImage: "gear") }
+                } header: { Text("ClipStack keyboard") } footer: {
+                    Text("Full Access is only used to read your ClipStack history on this iPhone. The keyboard never records what you type.")
+                }
+
+                Section {
+                    Label("Tap **Paste** in ClipStack to save what you copied.", systemImage: "doc.on.clipboard")
+                    Label("In any app, **Share → ClipStack** saves text, links and images.", systemImage: "square.and.arrow.up")
+                    Label("Shortcuts: **Save Clipboard to ClipStack** can run from Back Tap or an automation.", systemImage: "square.2.layers.3d")
+                } header: { Text("Saving on iPhone") } footer: {
+                    Text("iOS doesn't let apps watch the clipboard in the background, so on the iPhone you choose what to save.")
+                }
+                .font(.subheadline)
+
+                Section {
+                    Picker("Keep history of", selection: $historyLimit) {
+                        ForEach([200, 500, 1000, 2000, 5000], id: \.self) { Text("\($0) items").tag($0) }
+                    }
+                    LabeledContent("Stored items", value: "\(store.items.count)")
+                    Button("Clear History…", role: .destructive) { confirmClear = true }
+                } header: { Text("History") } footer: {
+                    Text("Pinned items and items in folders are always kept. Clearing also removes the items from your Mac.")
+                }
+
+                Section {
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                } footer: {
+                    Text("ClipStack · Blue Devils").frame(maxWidth: .infinity).padding(.top, 8)
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onChange(of: syncEnabled) { _, on in sync.setEnabled(on) }
+            .onChange(of: historyLimit) { _, _ in store.applyHistoryLimit() }
+            .confirmationDialog("Clear clipboard history?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Clear History", role: .destructive) { store.clearHistory() }
+            } message: {
+                Text("Pinned items and items in folders are kept. This also clears it on your Mac and can't be undone.")
+            }
+        }
+    }
+}
+
+private struct Step: View {
+    let n: Int
+    let text: LocalizedStringKey
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(n)")
+                .font(.caption.weight(.bold)).foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(Color(uiColor: .clipStack), in: Circle())
+            Text(text).font(.subheadline)
+        }
+    }
+}

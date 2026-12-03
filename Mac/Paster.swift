@@ -63,7 +63,7 @@ enum Paster {
                 return
             }
             write(text: out)
-            store.add(ClipboardMonitor.textCapture(out, sourceBundle: item.sourceBundle, sourceName: item.sourceName))
+            store.add(Capture.plainText(out, sourceBundle: item.sourceBundle, sourceName: item.sourceName))
         }
         if paste { pasteIntoFrontApp(target) }
     }

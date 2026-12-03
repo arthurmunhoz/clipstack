@@ -28,6 +28,8 @@ final class Database {
         if sqlite3_open(path, &handle) != SQLITE_OK {
             throw DBError.open(String(cString: sqlite3_errmsg(handle)))
         }
+        // The iOS app, keyboard, widget and share extension may open the same file at once.
+        sqlite3_busy_timeout(handle, 3000)
         try exec("PRAGMA journal_mode=WAL")
         try exec("PRAGMA foreign_keys=ON")
     }

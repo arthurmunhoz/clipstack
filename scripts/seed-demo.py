@@ -13,7 +13,7 @@ db = sqlite3.connect(db_path)
 db.execute("PRAGMA foreign_keys=ON")
 db.execute("DELETE FROM items")
 db.execute("DELETE FROM folders")
-db.execute("INSERT INTO folders(id, name) VALUES (1, 'Snippets'), (2, 'Work')")
+db.execute("INSERT INTO folders(id, uuid, name) VALUES (1, 'demo-folder-1', 'Snippets'), (2, 'demo-folder-2', 'Work')")
 
 TEXT, RICH, IMAGE, FILES = 0, 1, 2, 3
 
@@ -66,10 +66,10 @@ for kind, text, title, bundle, app, ago, uses, pinned, folder in items:
     ts = now - ago
     cur = db.execute(
         """INSERT INTO items(hash, kind, text, title, source_bundle, source_name, created, last_used,
-                             use_count, pinned, folder_id, size, thumb)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                             use_count, pinned, folder_id, size, thumb, uuid, modified, dirty)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
         (h, kind, text, title, bundle, app, ts - 3600, ts, uses, pinned, folder, len(content),
-         thumb if kind == IMAGE else None))
+         thumb if kind == IMAGE else None, "demo-" + h[:16], ts))
     item_id = cur.lastrowid
     rep_type = "public.png" if kind == IMAGE else "public.utf8-plain-text"
     db.execute("INSERT INTO reps(item_id, idx, type, data) VALUES (?, 0, ?, ?)", (item_id, rep_type, content))

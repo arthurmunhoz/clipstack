@@ -26,5 +26,5 @@ for shot in "$WORK"/shots/*.png; do
 done
 
 # App icon for the README header.
-sips -s format png -Z 256 Resources/AppIcon.icns --out docs/icon.png >/dev/null
+sips -s format png -Z 256 Mac/AppIcon.icns --out docs/icon.png >/dev/null
 ls -1 docs

@@ -56,6 +56,8 @@ struct SettingsView: View {
     @State private var axTrusted = AXIsProcessTrusted() || SettingsView.snapshotMode
     @State private var confirmClear = false
     @ObservedObject private var store = ClipStore.shared
+    @ObservedObject private var sync = CloudSync.shared
+    @State private var syncEnabled = CloudSync.isEnabled
 
     private let ticker = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
@@ -79,6 +81,26 @@ struct SettingsView: View {
                     }
                 }
             } header: { Text("Permissions") }
+
+            Section {
+                Toggle("Sync history with iCloud", isOn: $syncEnabled)
+                if syncEnabled {
+                    HStack {
+                        Image(systemName: syncIcon)
+                            .foregroundStyle(sync.status == .upToDate ? .green : .secondary)
+                        Text(sync.status.label)
+                        if let last = sync.lastSync, sync.status == .upToDate {
+                            Text("· \(last.formatted(date: .omitted, time: .shortened))")
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Sync Now") { Task { await CloudSync.shared.syncNow() } }
+                    }
+                }
+                Text("Your history syncs through your private iCloud with the ClipStack iPhone app. "
+                     + "Passwords and excluded apps are never recorded, so they never leave this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Text("iCloud") }
 
             Section {
                 LabeledContent("Open history") { HotKeyRecorder(hotKey: $popupKey) }
@@ -160,6 +182,7 @@ struct SettingsView: View {
             applyHotKeys()
         }
         .onChange(of: historyLimit) { _, _ in store.applyHistoryLimit() }
+        .onChange(of: syncEnabled) { _, on in CloudSync.shared.setEnabled(on) }
         .onChange(of: excluded) { _, new in Prefs.excludedApps = new }
         .onChange(of: launchAtLogin) { _, on in
             do {
@@ -173,6 +196,15 @@ struct SettingsView: View {
             Button("Clear History", role: .destructive) { store.clearHistory() }
         } message: {
             Text("Pinned items and items in folders are kept. This can't be undone.")
+        }
+    }
+
+    private var syncIcon: String {
+        switch sync.status {
+        case .upToDate: return "checkmark.icloud.fill"
+        case .syncing, .starting: return "arrow.triangle.2.circlepath.icloud"
+        case .off: return "icloud.slash"
+        default: return "exclamationmark.icloud"
         }
     }
 

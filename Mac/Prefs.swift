@@ -4,6 +4,17 @@ import Foundation
 enum Prefs {
     private static let d = UserDefaults.standard
 
+    /// Settings from builds before the app id changed (local.clipstack.app → com.bluedevils.clipstack).
+    static func migrateFromOldBundleID() {
+        guard !d.bool(forKey: "migratedOldPrefs") else { return }
+        d.set(true, forKey: "migratedOldPrefs")
+        guard let old = UserDefaults(suiteName: "local.clipstack.app") else { return }
+        for key in ["historyLimit", "ignoreConcealed", "pasteDirectly", "paused", "panelPosition", "excludedApps",
+                    "didOnboard", "popupHotKey", "queueHotKey", "panelSize"] {
+            if let value = old.object(forKey: key) { d.set(value, forKey: key) }
+        }
+    }
+
     static func registerDefaults() {
         d.register(defaults: [
             "historyLimit": 1000,

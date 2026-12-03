@@ -228,7 +228,7 @@ private struct ClipRow: View {
         HStack(alignment: .center, spacing: 10) {
             icon
             VStack(alignment: .leading, spacing: 3) {
-                if item.kind == .image, let thumb = ThumbCache.shared.thumbnail(item.id) {
+                if item.kind == .image, let thumb = ThumbCache.shared.thumbnail(item) {
                     Image(nsImage: thumb)
                         .resizable()
                         .scaledToFit()
@@ -267,7 +267,12 @@ private struct ClipRow: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if let appIcon = ThumbCache.shared.appIcon(item.sourceBundle) {
+        if item.isFromiPhone {
+            Image(systemName: "iphone")
+                .font(.system(size: 15))
+                .frame(width: 20, height: 20)
+                .foregroundStyle(.secondary)
+        } else if let appIcon = ThumbCache.shared.appIcon(item.sourceBundle) {
             Image(nsImage: appIcon).resizable().frame(width: 20, height: 20)
         } else {
             Image(systemName: item.kind.symbol)
