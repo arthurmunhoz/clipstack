@@ -14,7 +14,7 @@ if [ "${1:-}" = "--ios" ]; then
     -destination 'generic/platform=iOS' -derivedDataPath "$DERIVED" \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet build
   APP="$DERIVED/Build/Products/Release-iphoneos/ClipStack.app"
-  DEVICE="${CLIPSTACK_DEVICE:-$(xcrun devicectl list devices 2>/dev/null | grep 'physical' | grep 'available' | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}|[0-9A-F-]{36}' | head -1)}"
+  DEVICE="${CLIPSTACK_DEVICE:-$(xcrun devicectl list devices 2>/dev/null | grep 'physical' | grep -E 'available|connected' | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}|[0-9A-F-]{36}' | head -1)}"
   xcrun devicectl device install app --device "$DEVICE" "$APP"
   xcrun devicectl device process launch --device "$DEVICE" com.bluedevils.clipstack || true
   exit 0

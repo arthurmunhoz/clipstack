@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- First launch with the App Sandbox: macOS moves the existing history and settings into the container. -->
+<plist version="1.0">
+<dict>
+	<key>Move</key>
+	<array>
+		<string>${ApplicationSupport}/ClipStack</string>
+		<string>${Library}/Preferences/com.bluedevils.clipstack.plist</string>
+	</array>
+</dict>
+</plist>

@@ -34,7 +34,17 @@ final class KeyboardViewController: UIInputViewController {
             insert: { [weak self] in self?.textDocumentProxy.insertText($0) },
             deleteBackward: { [weak self] in self?.textDocumentProxy.deleteBackward() },
             contextBefore: { [weak self] in self?.textDocumentProxy.documentContextBeforeInput },
+            contextAfter: { [weak self] in self?.textDocumentProxy.documentContextAfterInput },
+            allowsAutocorrect: { [weak self] in
+                guard let p = self?.textDocumentProxy else { return false }
+                if p.autocorrectionType == .no || p.isSecureTextEntry == true { return false }
+                switch p.keyboardType {
+                case .URL, .emailAddress, .webSearch, .twitter, .numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad: return false
+                default: return true
+                }
+            },
             showClips: { [weak self] in self?.model.mode = .clips },
+            moveCursor: { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) },
             globe: { [weak self] view, event in
                 guard let self, let event else { return }
                 self.handleInputModeList(from: view, with: event)
@@ -65,12 +75,36 @@ final class KeyboardViewController: UIInputViewController {
         modeObserver = model.$mode.dropFirst().receive(on: RunLoop.main).sink { [weak self] mode in self?.show(mode) }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The system edge gestures hold back touches near the screen edges (A, Q, P, L…) until the
+        // finger lifts, which makes those keys feel slow or drop. Let them through right away.
+        stopDelayingTouches()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        stopDelayingTouches()
+    }
+
+    /// System recognizers above the keyboard hold a touch back until they decide it isn't theirs,
+    /// so a quick tap-and-drag (swipe typing) or a fast tap arrives late or not at all.
+    private func stopDelayingTouches() {
+        var v: UIView? = view
+        while let cur = v {
+            for g in cur.gestureRecognizers ?? [] { g.delaysTouchesBegan = false }
+            v = cur.superview
+        }
+        for g in view.window?.gestureRecognizers ?? [] { g.delaysTouchesBegan = false }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model.hasFullAccess = hasFullAccess
         model.showsGlobe = needsInputModeSwitchKey
         typing.hasFullAccess = hasFullAccess
         typing.showsGlobe = needsInputModeSwitchKey
+        typing.setField(fieldKind)
         model.load()
         typing.setRecent(model.items.prefix(3).map { item in
             (title: item.label ?? (item.kind == .image ? "Image" : item.snippet
@@ -89,18 +123,45 @@ final class KeyboardViewController: UIInputViewController {
              })
         })
         typing.reset()
+        // The user's text replacements (Settings → General → Keyboard → Text Replacement).
+        requestSupplementaryLexicon { [weak self] lexicon in
+            var map: [String: String] = [:]
+            for e in lexicon.entries where e.userInput.lowercased() != e.documentText.lowercased() {
+                map[e.userInput.lowercased()] = e.documentText
+            }
+            self?.typing.setReplacements(map)
+        }
         // Reopen in the mode last used (letters or history). Without Full Access only typing works.
         let saved = UserDefaults.standard.string(forKey: "keyboardMode").flatMap(KeyboardModel.Mode.init) ?? .clips
-        model.mode = hasFullAccess ? saved : .typing
+        // Number fields always open on the number pad.
+        model.mode = hasFullAccess && !isNumberField ? saved : .typing
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        typing.updateAutoShift()
+        // Moving to another field (e.g. a code or phone field) can change the keyboard type.
+        typing.setField(fieldKind)
+        if isNumberField, model.mode != .typing { model.mode = .typing }
+        typing.afterEdit()
+    }
+
+    private var fieldKind: TypingKeyboardView.Field {
+        switch textDocumentProxy.keyboardType {
+        case .numberPad, .asciiCapableNumberPad: return .numberPad
+        case .decimalPad: return .decimalPad
+        case .phonePad: return .phonePad
+        case .numbersAndPunctuation: return .numbers
+        default: return .text
+        }
+    }
+
+    private var isNumberField: Bool {
+        [.numberPad, .decimalPad, .phonePad].contains(fieldKind)
     }
 
     private func show(_ mode: KeyboardModel.Mode) {
-        if hasFullAccess { UserDefaults.standard.set(mode.rawValue, forKey: "keyboardMode") }
+        // A number field forcing the pad isn't the user's choice: don't remember it.
+        if hasFullAccess, !isNumberField { UserDefaults.standard.set(mode.rawValue, forKey: "keyboardMode") }
         typing.isHidden = mode != .typing
         host?.view.isHidden = mode == .typing
         if mode == .typing { typing.updateAutoShift() }

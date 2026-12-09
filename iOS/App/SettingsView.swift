@@ -66,7 +66,13 @@ struct SettingsView: View {
                 Section {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 } footer: {
-                    Text("ClipStack · Blue Devils").frame(maxWidth: .infinity).padding(.top, 8)
+                    VStack(spacing: 6) {
+                        Text("ClipStack · Blue Devils")
+                        Text("Keyboard word lists: FrequencyWords by Hermit Dave (CC BY-SA 4.0); word pairs from Tatoeba (CC BY 2.0 FR); emoji keywords from Unicode CLDR (Unicode License v3)")
+                            .font(.caption2)
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity).padding(.top, 8)
                 }
             }
             .navigationTitle("Settings")

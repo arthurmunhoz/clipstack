@@ -34,17 +34,24 @@ targets:
         LSUIElement: true
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: "Blue Devils"
+        LSApplicationCategoryType: public.app-category.productivity
+        ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: Mac/ClipStack.entitlements
       properties:
         com.apple.developer.icloud-container-identifiers: [iCloud.com.bluedevils.clipstack]
         com.apple.developer.icloud-services: [CloudKit]
         com.apple.developer.aps-environment: development
+        # App Store / TestFlight require the sandbox. Network for iCloud; user-selected files for
+        # "choose an app to exclude". Pasting still works through the Accessibility permission.
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-only: true
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.bluedevils.clipstack
       PRODUCT_NAME: ClipStack
       CODE_SIGN_IDENTITY: Apple Development
-      ENABLE_HARDENED_RUNTIME: NO
+      ENABLE_HARDENED_RUNTIME: YES
       COMBINE_HIDPI_IMAGES: YES
 
   ClipStack-iOS:

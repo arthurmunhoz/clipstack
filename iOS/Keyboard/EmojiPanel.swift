@@ -154,10 +154,14 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
         let e = categories[indexPath.section].emoji[indexPath.item]
         onEmoji(e)
         // Recents update on the next open, so the grid doesn't jump while typing.
-        var recents = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
+        Self.noteRecent(e)
+    }
+
+    static func noteRecent(_ e: String) {
+        var recents = UserDefaults.standard.stringArray(forKey: recentsKey) ?? []
         recents.removeAll { $0 == e }
         recents.insert(e, at: 0)
-        UserDefaults.standard.set(Array(recents.prefix(30)), forKey: Self.recentsKey)
+        UserDefaults.standard.set(Array(recents.prefix(30)), forKey: recentsKey)
     }
 }
 

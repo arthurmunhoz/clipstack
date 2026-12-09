@@ -1,0 +1,16 @@
+Word lists derived from FrequencyWords by Hermit Dave
+https://github.com/hermitdave/FrequencyWords
+Content licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+Changes: trimmed to the 40,000 most frequent words, lowercased, words with digits or symbols removed.
+
+pt_pairs.bin, en_pairs.bin: word-pair statistics derived from Tatoeba Portuguese and English sentences
+https://tatoeba.org — licensed under CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/).
+Changes: counted adjacent word pairs within clauses, kept pairs of listed words seen at least twice,
+removed pairs with common example names (Tom, Mary…), converted to P(next | previous) tables
+(source counts and the converter are in scripts/wordpairs/).
+
+emoji_pt.txt, emoji_en.txt: emoji keywords derived from Unicode CLDR annotations (common/annotations/pt.xml, en.xml)
+https://github.com/unicode-org/cldr — Copyright © 1991-2025 Unicode, Inc. Licensed under the Unicode License v3
+(https://www.unicode.org/license.txt).
+Changes: kept single-word keywords of emojis the keyboard shows, folded accents, picked up to 3 emojis per word
+(converter in scripts/emoji/).
