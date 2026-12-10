@@ -57,6 +57,7 @@ struct SettingsView: View {
     @State private var confirmClear = false
     @ObservedObject private var store = ClipStore.shared
     @ObservedObject private var sync = CloudSync.shared
+    @ObservedObject private var pro = ProStore.shared
     @State private var syncEnabled = CloudSync.isEnabled
 
     private let ticker = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
@@ -83,6 +84,8 @@ struct SettingsView: View {
             } header: { Text("Permissions") }
 
             Section {
+                SyncOffer()
+                if pro.canSync {
                 Toggle("Sync history with iCloud", isOn: $syncEnabled)
                 if syncEnabled {
                     HStack {
@@ -97,9 +100,12 @@ struct SettingsView: View {
                         Button("Sync Now") { Task { await CloudSync.shared.syncNow() } }
                     }
                 }
+                }
+                if pro.canSync {
                 Text("Your history syncs through your private iCloud with the ClipStack iPhone app. "
                      + "Passwords and excluded apps are never recorded, so they never leave this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
+                }
             } header: { Text("iCloud") }
 
             Section {
@@ -158,6 +164,27 @@ struct SettingsView: View {
             } header: { Text("Never record copies from") }
 
             Section {
+                if pro.isUnlocked {
+                    Label("ClipStack Pro is unlocked. Thank you!", systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    Text("The free version shows your last \(Pro.freeLimit) items and syncs with your iPhone during a \(Pro.trialDays)-day trial. Pro unlocks unlimited history and iCloud sync on your Mac and iPhone for \(pro.price ?? "$3.99"), one time.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button(pro.busy ? "Opening App Store…" : "Unlock Pro") { Task { await pro.purchase() } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(pro.busy)
+                        Spacer()
+                        Button("Restore Purchase") { Task { await pro.restore() } }
+                            .disabled(pro.busy)
+                    }
+                    if let error = pro.lastError {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                }
+            } header: { Text("ClipStack Pro") }
+
+            Section {
                 LabeledContent("Stored items", value: "\(store.items.count)")
                 HStack {
                     Button("Show Data in Finder") {
@@ -204,6 +231,7 @@ struct SettingsView: View {
         case .upToDate: return "checkmark.icloud.fill"
         case .syncing, .starting: return "arrow.triangle.2.circlepath.icloud"
         case .off: return "icloud.slash"
+        case .locked: return "lock.icloud"
         default: return "exclamationmark.icloud"
         }
     }

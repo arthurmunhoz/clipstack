@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // CKSyncEngine listens for CloudKit pushes itself; the app just has to register for them.
         application.registerForRemoteNotifications()
         CloudSync.shared.start()
+        Task { @MainActor in ProStore.shared.start() }
         return true
     }
 }

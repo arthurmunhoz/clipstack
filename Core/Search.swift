@@ -18,7 +18,7 @@ enum Search {
     /// Items for a tab (All / Pinned / a folder).
     static func items(_ all: [ClipItem], in tab: PanelTab) -> [ClipItem] {
         switch tab {
-        case .all: return all
+        case .all: return Pro.visible(all)
         case .pinned:
             // Arranged order first; pins that were never placed keep most-recent-first below them.
             return all.filter(\.pinned).enumerated().sorted { a, b in

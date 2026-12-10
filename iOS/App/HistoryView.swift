@@ -19,6 +19,7 @@ struct HistoryView: View {
     @State private var labelAfterPin = false
     @State private var clipboardChanged = false
     @State private var editMode: EditMode = .inactive
+    @ObservedObject private var pro = ProStore.shared
 
     /// The Pinned list can be arranged by dragging (not while searching).
     private var canReorder: Bool { tab == .pinned && query.isEmpty && visible.count > 1 }
@@ -28,6 +29,14 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !pro.canSync && query.isEmpty && tab == .all {
+                    SyncOffer(compact: true)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.10)))
+                        .buttonStyle(.borderless)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .listRowSeparator(.hidden)
+                }
                 if clipboardChanged && query.isEmpty {
                     ClipboardBanner(onSave: save, onDismiss: dismissBanner)
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
@@ -52,6 +61,10 @@ struct HistoryView: View {
                         .contextMenu { menu(for: item) } preview: { ClipPreview(item: item) }
                 }
                 .onMove(perform: canReorder ? movePinned : nil)
+                if tab == .all && !pro.isUnlocked && store.items.count >= Pro.freeLimit {
+                    ProUpsellRow(hidden: Pro.hiddenCount(store.items))
+                        .listRowSeparator(.hidden)
+                }
             }
             .environment(\.editMode, $editMode)
             .onChange(of: tab) { _, _ in editMode = .inactive }
@@ -394,6 +407,7 @@ struct SyncBadge: View {
         case .upToDate: return "checkmark.icloud"
         case .syncing, .starting: return "arrow.triangle.2.circlepath.icloud"
         case .off: return "icloud.slash"
+        case .locked: return "lock.icloud"
         default: return "exclamationmark.icloud"
         }
     }
@@ -425,5 +439,37 @@ extension ClipItem {
         guard kind == .text else { return false }
         let t = snippet
         return t.contains("{") && t.contains("}") || t.contains("&&") || t.hasPrefix("$ ") || t.contains("();")
+    }
+}
+
+/// Shown at the end of "All" once the free history is full.
+private struct ProUpsellRow: View {
+    let hidden: Int
+    @ObservedObject private var pro = ProStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(hidden > 0 ? "\(hidden) older item\(hidden == 1 ? "" : "s") hidden" : "Free history keeps your last \(Pro.freeLimit) items",
+                  systemImage: "lock.fill")
+                .font(.subheadline.weight(.semibold))
+            Text("Unlock unlimited history and Mac–iPhone sync with ClipStack Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            HStack {
+                Button(pro.busy ? "Opening App Store…" : "Unlock Pro") { Task { await pro.purchase() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(pro.busy)
+                Spacer()
+                Button("Restore") { Task { await pro.restore() } }
+                    .font(.footnote)
+                    .disabled(pro.busy)
+            }
+            if let error = pro.lastError {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.10)))
+        .buttonStyle(.borderless)
     }
 }

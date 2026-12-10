@@ -43,7 +43,7 @@ final class KeyboardViewController: UIInputViewController {
                 default: return true
                 }
             },
-            showClips: { [weak self] in self?.model.mode = .clips },
+            showClips: { [weak self] in self?.model.mode = .clips; self?.pullFromCloud() },
             moveCursor: { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) },
             globe: { [weak self] view, event in
                 guard let self, let event else { return }
@@ -98,14 +98,19 @@ final class KeyboardViewController: UIInputViewController {
         for g in view.window?.gestureRecognizers ?? [] { g.delaysTouchesBegan = false }
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        model.hasFullAccess = hasFullAccess
-        model.showsGlobe = needsInputModeSwitchKey
-        typing.hasFullAccess = hasFullAccess
-        typing.showsGlobe = needsInputModeSwitchKey
-        typing.setField(fieldKind)
-        model.load()
+    /// Items copied on the Mac reach the app only when iOS wakes it; fetch them here so the
+    /// history is current without opening ClipStack.
+    private func pullFromCloud() {
+        guard hasFullAccess else { return }
+        Task { @MainActor [weak self] in
+            guard await CloudSync.shared.pullRecent(), let self else { return }
+            self.model.load()
+            self.refreshRecent()
+        }
+    }
+
+    /// The three newest items shown above the letters.
+    private func refreshRecent() {
         typing.setRecent(model.items.prefix(3).map { item in
             (title: item.label ?? (item.kind == .image ? "Image" : item.snippet
                 .trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines).first ?? item.title),
@@ -122,6 +127,18 @@ final class KeyboardViewController: UIInputViewController {
                  return ClipStore.shared.fullText(item.id)
              })
         })
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        model.hasFullAccess = hasFullAccess
+        model.showsGlobe = needsInputModeSwitchKey
+        typing.hasFullAccess = hasFullAccess
+        typing.showsGlobe = needsInputModeSwitchKey
+        typing.setField(fieldKind)
+        model.load()
+        refreshRecent()
+        pullFromCloud()
         typing.reset()
         // The user's text replacements (Settings → General → Keyboard → Text Replacement).
         requestSupplementaryLexicon { [weak self] lexicon in

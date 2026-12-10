@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // iCloud sync with the iPhone app. Pushes wake the engine; the timer is a fallback.
         CloudSync.shared.start()
+        ProStore.shared.start()
         NSApp.registerForRemoteNotifications()
         Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             Task { await CloudSync.shared.syncNow() }

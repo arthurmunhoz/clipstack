@@ -131,6 +131,8 @@ private struct ItemList: View {
     @ObservedObject var model: PanelModel
     let controller: PanelController
     let folders: [Folder]
+    @ObservedObject private var store = ClipStore.shared
+    @ObservedObject private var pro = ProStore.shared
 
     var body: some View {
         if model.results.isEmpty {
@@ -154,6 +156,10 @@ private struct ItemList: View {
                                 .onTapGesture(count: 2) { controller.use(item, mode: .normal) }
                                 .simultaneousGesture(TapGesture().onEnded { model.selectedID = item.id })
                                 .contextMenu { RowMenu(item: item, controller: controller, folders: folders) }
+                        }
+                        if model.tab == .all && !pro.isUnlocked && store.items.count >= Pro.freeLimit {
+                            ProUpsellRow(hidden: Pro.hiddenCount(store.items))
+                                .padding(.top, 6)
                         }
                     }
                     .padding(6)
@@ -382,5 +388,47 @@ private struct PreviewPane: View {
             Text(label).foregroundStyle(.secondary)
             Text(value).lineLimit(1)
         }
+    }
+}
+
+// MARK: - Pro
+
+/// Shown at the end of "All" once the free history is full.
+private struct ProUpsellRow: View {
+    let hidden: Int
+    @ObservedObject private var pro = ProStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.fill").foregroundStyle(Color.accentColor)
+                Text(hidden > 0 ? "\(hidden) older item\(hidden == 1 ? "" : "s") hidden" : "Free history keeps your last \(Pro.freeLimit) items")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            Text("Unlock unlimited history and iPhone sync with ClipStack Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button {
+                    Task { await pro.purchase() }
+                } label: {
+                    Text(pro.busy ? "Opening App Store…" : "Unlock Pro").frame(minWidth: 90)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(pro.busy)
+                Button("Restore Purchase") { Task { await pro.restore() } }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11))
+                    .disabled(pro.busy)
+            }
+            if let error = pro.lastError {
+                Text(error).font(.system(size: 11)).foregroundStyle(.red)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor.opacity(0.35)))
     }
 }

@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = ClipStore.shared
     @ObservedObject private var sync = CloudSync.shared
+    @ObservedObject private var pro = ProStore.shared
     @AppStorage("historyLimit", store: SharedDefaults.store) private var historyLimit = 1000
     @State private var syncEnabled = CloudSync.isEnabled
     @State private var confirmClear = false
@@ -13,6 +14,8 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    SyncOffer()
+                    if pro.canSync {
                     Toggle(isOn: $syncEnabled) { Label("Sync with iCloud", systemImage: "icloud") }
                     if syncEnabled {
                         HStack {
@@ -28,9 +31,24 @@ struct SettingsView: View {
                                 .buttonStyle(.bordered)
                         }
                     }
+                    }
                 } header: { Text("iCloud") } footer: {
                     Text("Your history syncs through your private iCloud with ClipStack on your Mac, in both directions. Only you can see it.")
                 }
+
+                Section {
+                    if pro.isUnlocked {
+                        Label("ClipStack Pro is unlocked. Thank you!", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Text("Pro unlocks unlimited history and iCloud sync on your iPhone and Mac for \(pro.price ?? "$3.99"), one time. No subscription.")
+                            .font(.subheadline)
+                        Button(pro.busy ? "Opening App Store…" : "Unlock Pro") { Task { await pro.purchase() } }
+                            .disabled(pro.busy)
+                        Button("Restore Purchase") { Task { await pro.restore() } }
+                            .disabled(pro.busy)
+                    }
+                } header: { Text("ClipStack Pro") }
 
                 Section {
                     Step(n: 1, text: "Open **Settings → General → Keyboard → Keyboards**.")

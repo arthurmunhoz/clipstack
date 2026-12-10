@@ -18,7 +18,7 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
     static let maxInlineTextBytes = 200_000
 
     enum Status: Equatable {
-        case off, starting, syncing, upToDate, noAccount, error(String)
+        case off, starting, syncing, upToDate, noAccount, locked, error(String)
 
         var label: String {
             switch self {
@@ -27,6 +27,7 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
             case .syncing: return "Syncing…"
             case .upToDate: return "Up to date"
             case .noAccount: return "Sign in to iCloud to sync"
+            case .locked: return "Sync is part of ClipStack Pro"
             case .error(let m): return m
             }
         }
@@ -49,6 +50,7 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
     // MARK: Lifecycle
 
     func start() {
+        guard Pro.canSync else { status = .locked; return }
         guard Self.isEnabled, engine == nil else { return }
         status = .starting
         var savedState: CKSyncEngine.State.Serialization?
@@ -78,6 +80,17 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
         status = .off
     }
 
+    /// Starts or stops the engine when Pro or the free trial begins or ends.
+    func applyAccess() {
+        if Pro.canSync {
+            if status == .locked { status = .off }
+            start()
+        } else if engine != nil || status != .locked {
+            stop()
+            status = .locked
+        }
+    }
+
     func setEnabled(_ on: Bool) {
         Self.isEnabled = on
         on ? start() : stop()
@@ -85,7 +98,7 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
 
     /// Fetches remote changes and sends local ones now.
     func syncNow() async {
-        guard let engine else { return }
+        guard Pro.canSync, let engine else { return }
         await MainActor.run { self.enqueueLocalChanges() }
         do {
             try await engine.fetchChanges()
@@ -347,11 +360,67 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
         }
     }
 
+    // MARK: Direct pull (keyboard)
+
+    private var lastPull: Date?
+    private var pulling = false
+
+    /// Downloads clips changed on other devices since the last pull, without the sync engine.
+    /// The keyboard calls this when it appears so new Mac copies show up without opening the app.
+    /// It skips the payload asset (keyboard memory is tight); the app fills it in on its next sync.
+    /// Returns true if anything changed.
+    @MainActor
+    func pullRecent() async -> Bool {
+        func note(_ m: String) { SharedDefaults.store.set("\(Date()) \(m)", forKey: "lastPullResult") }
+        guard Self.isEnabled, Pro.canSync else { note("sync off or locked"); return false }
+        guard !pulling else { return false }
+        if let last = lastPull, Date().timeIntervalSince(last) < 5 { return false }
+        note("started")
+        pulling = true
+        lastPull = Date()
+        defer { pulling = false }
+        let tokenKey = "extPullToken"
+        var token = store.meta(tokenKey).flatMap {
+            try? NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: $0)
+        }
+        let keys = ["kind", "created", "lastUsed", "useCount", "pinned", "folder", "size", "modified",
+                    "hash", "title", "label", "pinOrder", "sourceName", "sourceBundle", "thumb", "text", "name"]
+        var changed = false
+        do {
+            var more = true
+            while more {
+                let r = try await container.privateCloudDatabase.recordZoneChanges(
+                    inZoneWith: Self.zoneID, since: token, desiredKeys: keys, resultsLimit: 200)
+                let records = r.modificationResultsByID.values.compactMap { try? $0.get().record }
+                if !records.isEmpty || !r.deletions.isEmpty {
+                    store.batch {
+                        for record in records { apply(record) }
+                        for d in r.deletions { store.applyRemoteDeletion(recordName: d.recordID.recordName) }
+                    }
+                    changed = true
+                }
+                token = r.changeToken
+                store.setMeta(tokenKey, try? NSKeyedArchiver.archivedData(withRootObject: r.changeToken,
+                                                                         requiringSecureCoding: true))
+                more = r.moreComing
+                note("page: \(records.count) records, \(r.deletions.count) deletions, more=\(more)")
+            }
+            note("done, changed=\(changed)")
+        } catch let error as CKError where error.code == .changeTokenExpired || error.code == .zoneNotFound {
+            store.setMeta(tokenKey, nil)
+            note("token reset: \(error)")
+        } catch {
+            note("error: \(error)")
+        }
+        return changed
+    }
+
     // MARK: Direct upload (share extension)
 
     /// Uploads one item right away without the sync engine. Used by the share extension,
     /// which can't keep a CKSyncEngine running. The main app reconciles later.
     func uploadNow(itemUUID: String) async -> Bool {
+        guard Self.isEnabled, Pro.canSync else { return false }
         let id = CKRecord.ID(recordName: ClipStore.clipPrefix + itemUUID, zoneID: Self.zoneID)
         guard let record = await MainActor.run(body: { self.record(for: id) }) else { return false }
         do {
