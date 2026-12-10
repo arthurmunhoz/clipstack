@@ -23,6 +23,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        TestLog.purgeIfRelease()
         model.actions = KeyboardActions(
             insert: { [weak self] in self?.textDocumentProxy.insertText($0) },
             deleteBackward: { [weak self] in self?.textDocumentProxy.deleteBackward() },

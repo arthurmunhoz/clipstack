@@ -1387,22 +1387,40 @@ enum TextLines {
 
 /// Temporary test log (taps, swipe traces, corrections) in the App Group, for tuning.
 /// TODO: remove before release.
+/// Typing log used while tuning swipe and autocorrect on the developer's own phone.
+/// Debug builds only: App Store builds contain no logging code and delete any old log.
 enum TestLog {
+    #if DEBUG
     private static let queue = DispatchQueue(label: "testlog")
     private static var lastCenters = ""
-    static func write(_ line: String) {
+    #endif
+    static func write(_ line: @autoclosure () -> String) {
+        #if DEBUG
+        let line = line()
         let stamp = String(format: "%.3f", Date().timeIntervalSince1970)
         queue.async {
-            guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.bluedevils.clipstack") else { return }
-            let url = dir.appendingPathComponent("Library/Caches/keyboard-test.log")
+            guard let url = logURL else { return }
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let data = Data((stamp + " " + line + "\n").utf8)
             if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() }
             else { try? data.write(to: url) }
         }
+        #endif
     }
-    static func centers(_ c: [Character: CGPoint]) {
-        let s = c.sorted { $0.key < $1.key }.map { "\($0.key)=\(Int($0.value.x)),\(Int($0.value.y))" }.joined(separator: " ")
+    static func centers(_ c: @autoclosure () -> [Character: CGPoint]) {
+        #if DEBUG
+        let s = c().sorted { $0.key < $1.key }.map { "\($0.key)=\(Int($0.value.x)),\(Int($0.value.y))" }.joined(separator: " ")
         if s != lastCenters { lastCenters = s; write("centers " + s) }
+        #endif
+    }
+    /// Removes a log left by an earlier debug build.
+    static func purgeIfRelease() {
+        #if !DEBUG
+        if let url = logURL { try? FileManager.default.removeItem(at: url) }
+        #endif
+    }
+    private static var logURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.bluedevils.clipstack")?
+            .appendingPathComponent("Library/Caches/keyboard-test.log")
     }
 }
