@@ -14,8 +14,6 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    SyncOffer()
-                    if pro.canSync {
                     Toggle(isOn: $syncEnabled) { Label("Sync with iCloud", systemImage: "icloud") }
                     if syncEnabled {
                         HStack {
@@ -31,9 +29,8 @@ struct SettingsView: View {
                                 .buttonStyle(.bordered)
                         }
                     }
-                    }
                 } header: { Text("iCloud") } footer: {
-                    Text("Your history syncs through your private iCloud with ClipStack on your Mac, in both directions. Only you can see it.")
+                    Text("Free for everyone. Your history syncs through your private iCloud with ClipStack on your Mac, in both directions. Only you can see it.")
                 }
 
                 Section {
@@ -41,7 +38,7 @@ struct SettingsView: View {
                         Label("ClipStack Pro is unlocked. Thank you!", systemImage: "checkmark.seal.fill")
                             .foregroundStyle(.green)
                     } else {
-                        Text("Pro unlocks unlimited history and iCloud sync on your iPhone and Mac for \(pro.price ?? "$3.99"), one time. No subscription.")
+                        Text("The free version shows your last \(Pro.freeLimit) items. Pro unlocks unlimited history on your iPhone and Mac for \(pro.price ?? "$3.99"), one time. No subscription.")
                             .font(.subheadline)
                         Button(pro.busy ? "Opening App Store…" : "Unlock Pro") { Task { await pro.purchase() } }
                             .disabled(pro.busy)

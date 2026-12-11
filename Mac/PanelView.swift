@@ -405,7 +405,7 @@ private struct ProUpsellRow: View {
                 Text(hidden > 0 ? "\(hidden) older item\(hidden == 1 ? "" : "s") hidden" : "Free history keeps your last \(Pro.freeLimit) items")
                     .font(.system(size: 12, weight: .semibold))
             }
-            Text("Unlock unlimited history and iPhone sync with ClipStack Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
+            Text("Unlock unlimited history with ClipStack Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -18,7 +18,7 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
     static let maxInlineTextBytes = 200_000
 
     enum Status: Equatable {
-        case off, starting, syncing, upToDate, noAccount, locked, error(String)
+        case off, starting, syncing, upToDate, noAccount, error(String)
 
         var label: String {
             switch self {
@@ -27,7 +27,6 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
             case .syncing: return "Syncing…"
             case .upToDate: return "Up to date"
             case .noAccount: return "Sign in to iCloud to sync"
-            case .locked: return "Sync is part of ClipStack Pro"
             case .error(let m): return m
             }
         }
@@ -50,7 +49,6 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
     // MARK: Lifecycle
 
     func start() {
-        guard Pro.canSync else { status = .locked; return }
         guard Self.isEnabled, engine == nil else { return }
         status = .starting
         var savedState: CKSyncEngine.State.Serialization?
@@ -80,17 +78,6 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
         status = .off
     }
 
-    /// Starts or stops the engine when Pro or the free trial begins or ends.
-    func applyAccess() {
-        if Pro.canSync {
-            if status == .locked { status = .off }
-            start()
-        } else if engine != nil || status != .locked {
-            stop()
-            status = .locked
-        }
-    }
-
     func setEnabled(_ on: Bool) {
         Self.isEnabled = on
         on ? start() : stop()
@@ -98,7 +85,7 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
 
     /// Fetches remote changes and sends local ones now.
     func syncNow() async {
-        guard Pro.canSync, let engine else { return }
+        guard let engine else { return }
         await MainActor.run { self.enqueueLocalChanges() }
         do {
             try await engine.fetchChanges()
@@ -372,7 +359,7 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
     @MainActor
     func pullRecent() async -> Bool {
         func note(_ m: String) { SharedDefaults.store.set("\(Date()) \(m)", forKey: "lastPullResult") }
-        guard Self.isEnabled, Pro.canSync else { note("sync off or locked"); return false }
+        guard Self.isEnabled else { note("sync off"); return false }
         guard !pulling else { return false }
         if let last = lastPull, Date().timeIntervalSince(last) < 5 { return false }
         note("started")
@@ -420,7 +407,7 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
     /// Uploads one item right away without the sync engine. Used by the share extension,
     /// which can't keep a CKSyncEngine running. The main app reconciles later.
     func uploadNow(itemUUID: String) async -> Bool {
-        guard Self.isEnabled, Pro.canSync else { return false }
+        guard Self.isEnabled else { return false }
         let id = CKRecord.ID(recordName: ClipStore.clipPrefix + itemUUID, zoneID: Self.zoneID)
         guard let record = await MainActor.run(body: { self.record(for: id) }) else { return false }
         do {

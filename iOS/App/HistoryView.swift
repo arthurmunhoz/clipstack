@@ -29,14 +29,6 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
-                if !pro.canSync && query.isEmpty && tab == .all {
-                    SyncOffer(compact: true)
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.10)))
-                        .buttonStyle(.borderless)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                        .listRowSeparator(.hidden)
-                }
                 if clipboardChanged && query.isEmpty {
                     ClipboardBanner(onSave: save, onDismiss: dismissBanner)
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
@@ -407,7 +399,6 @@ struct SyncBadge: View {
         case .upToDate: return "checkmark.icloud"
         case .syncing, .starting: return "arrow.triangle.2.circlepath.icloud"
         case .off: return "icloud.slash"
-        case .locked: return "lock.icloud"
         default: return "exclamationmark.icloud"
         }
     }
@@ -452,7 +443,7 @@ private struct ProUpsellRow: View {
             Label(hidden > 0 ? "\(hidden) older item\(hidden == 1 ? "" : "s") hidden" : "Free history keeps your last \(Pro.freeLimit) items",
                   systemImage: "lock.fill")
                 .font(.subheadline.weight(.semibold))
-            Text("Unlock unlimited history and Mac–iPhone sync with ClipStack Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
+            Text("Unlock unlimited history with ClipStack Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             HStack {
