@@ -30,7 +30,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: { Text("iCloud") } footer: {
-                    Text("Free for everyone. Your history syncs through your private iCloud with ClipStack on your Mac, in both directions. Only you can see it.")
+                    Text("Your history syncs through your private iCloud with ClipStack on your Mac, in both directions. Only you can see it.")
                 }
 
                 Section {

@@ -73,6 +73,10 @@ final class ProStore: ObservableObject {
             guard case .verified(let t) = result, t.revocationDate == nil else { continue }
             if t.productID == Pro.productID { owned = true }
         }
+        #if DEBUG
+        // Store screenshots: show the unlocked state in the simulator, where there is no purchase.
+        if ProcessInfo.processInfo.environment["CLIPSTACK_DEMO_PRO"] != nil { owned = true }
+        #endif
         setUnlocked(owned)
     }
 

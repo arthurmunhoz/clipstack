@@ -98,7 +98,7 @@ struct SettingsView: View {
                         Button("Sync Now") { Task { await CloudSync.shared.syncNow() } }
                     }
                 }
-                Text("Free for everyone. Your history syncs through your private iCloud with the ClipStack iPhone app. "
+                Text("Your history syncs through your private iCloud with the ClipStack iPhone app. "
                      + "Passwords and excluded apps are never recorded, so they never leave this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: { Text("iCloud") }
