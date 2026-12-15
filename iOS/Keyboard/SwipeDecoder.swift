@@ -7,11 +7,22 @@ final class SwipeDecoder {
     struct Entry {
         let word: String
         let letters: [Character]   // folded (no accents), consecutive repeats removed
+        let slots: [UInt8]         // `letters` as key slots (a–z = 0–25, anything else 26)
         let costPT: Double         // rarer words cost more; the other language's words more still
         let costEN: Double
     }
 
-    private var byFirst: [Character: [Entry]] = [:]
+    /// Candidates by the slot of their first letter (Character-keyed lookups are slow in the hot loop).
+    private var byFirst: [[Entry]] = []
+    private static let otherSlot = 26
+
+    /// a–z (either case) → 0–25; any other letter → 26, which no key has.
+    @inline(__always) static func slot(_ ch: Character) -> Int {
+        guard let a = ch.asciiValue else { return otherSlot }
+        if a >= 97 && a <= 122 { return Int(a - 97) }
+        if a >= 65 && a <= 90 { return Int(a - 65) }
+        return otherSlot
+    }
     /// The same word lists as dictionaries (autocorrect, suggestions, next-letter odds), one
     /// favoring Portuguese and one favoring English.
     private(set) var lexicon: Lexicon?
@@ -45,7 +56,7 @@ final class SwipeDecoder {
             for (r, w) in pt.enumerated() where ptRank[String(w)] == nil { ptRank[String(w)] = r }
             for (r, w) in en.enumerated() where enRank[String(w)] == nil { enRank[String(w)] = r }
             func cost(_ r: Int) -> Double { 0.45 * log10(Double(r) + 10) }
-            var index: [Character: [Entry]] = [:]
+            var index = [[Entry]](repeating: [], count: Self.otherSlot + 1)
             var seen = Set<String>()
             for line in pt + en {
                 let word = String(line)
@@ -58,10 +69,11 @@ final class SwipeDecoder {
                 let p = ptRank[word], e = enRank[word]
                 let costPT = p.map(cost) ?? (cost(e ?? 40000) + 1.0)
                 let costEN = e.map(cost) ?? (cost(p ?? 40000) + 1.0)
-                index[first, default: []].append(Entry(word: word, letters: letters, costPT: costPT, costEN: costEN))
+                index[Self.slot(first)].append(Entry(word: word, letters: letters, slots: letters.map { UInt8(Self.slot($0)) },
+                                                     costPT: costPT, costEN: costEN))
             }
             for word in Self.learnedWords() where !seen.contains(word) {
-                if let e = Self.entry(word, rankLike: 2000) { index[e.letters[0], default: []].append(e) }
+                if let e = Self.entry(word, rankLike: 2000) { index[Int(e.slots[0])].append(e) }
             }
             let data = LexiconData(pt: pt, en: en, ptPairs: pairs("pt_pairs"), enPairs: pairs("en_pairs"))
             let lexicon = Lexicon(data: data, english: false)
@@ -113,7 +125,7 @@ final class SwipeDecoder {
         }
         guard !letters.isEmpty else { return nil }
         let cost = 0.45 * log10(Double(rank) + 10)
-        return Entry(word: word, letters: letters, costPT: cost, costEN: cost)
+        return Entry(word: word, letters: letters, slots: letters.map { UInt8(slot($0)) }, costPT: cost, costEN: cost)
     }
 
     /// Remembers a word the user typed (kept across launches, newest 3000).
@@ -122,7 +134,7 @@ final class SwipeDecoder {
         guard !list.contains(word) else { return }
         list.append(word)
         UserDefaults.standard.set(Array(list.suffix(3000)), forKey: Self.learnedKey)
-        if let e = Self.entry(word, rankLike: 2000) { byFirst[e.letters[0], default: []].append(e) }
+        if let e = Self.entry(word, rankLike: 2000), !byFirst.isEmpty { byFirst[Int(e.slots[0])].append(e) }
     }
 
     /// Best words for a trace, best first. `centers` maps each letter key to its center;
@@ -139,8 +151,17 @@ final class SwipeDecoder {
         let path = resample(trace, n)
         let start = trace[0], end = trace[trace.count - 1]
         let reach = unit * 2.0
-        let firsts = centers.filter { dist($0.value, start) <= reach }.map(\.key)
-        let lasts = Set(centers.filter { dist($0.value, end) <= reach }.map(\.key))
+        let slots = Self.otherSlot + 1
+        // Key centers by slot (nil: no such key on this layout).
+        var center = [CGPoint?](repeating: nil, count: slots)
+        for (ch, c) in centers where Self.slot(ch) < Self.otherSlot { center[Self.slot(ch)] = c }
+        var firsts: [Int] = []
+        var isLast = [Bool](repeating: false, count: slots)
+        for s in 0..<Self.otherSlot {
+            guard let c = center[s] else { continue }
+            if dist(c, start) <= reach { firsts.append(s) }
+            if dist(c, end) <= reach { isLast[s] = true }
+        }
         let traceLength = length(trace)
         let stepUnits = Double(length(path) / CGFloat(n - 1) / unit)
 
@@ -153,13 +174,13 @@ final class SwipeDecoder {
         }
 
         // Distance (in keys) from every letter to every trace sample, with a growing penalty
-        // past about half a key.
-        var cost: [Character: [Double]] = [:]
-        var nearest: [Character: Double] = [:]
-        var nearTail: [Character: Double] = [:]
+        // past about half a key. One flat table: row `s * n + j`.
+        var cost = [Double](repeating: .infinity, count: slots * n)
+        var nearest = [Double](repeating: .infinity, count: slots)
+        var nearTail = [Double](repeating: .infinity, count: slots)
         let tailStart = n * 6 / 10
-        for (ch, c) in centers {
-            var row = [Double](repeating: 0, count: n)
+        for s in 0..<Self.otherSlot {
+            guard let c = center[s] else { continue }
             var best = Double.infinity
             var tailBest = Double.infinity
             for j in 0..<n {
@@ -176,71 +197,101 @@ final class SwipeDecoder {
                 let k = Double(d / unit)
                 best = min(best, k)
                 if j >= tailStart { tailBest = min(tailBest, Double(dist(c, path[j]) / unit)) }
-                row[j] = k + 1.5 * pow(max(0, k - 0.6), 2)
+                cost[s * n + j] = k + 1.5 * pow(max(0, k - 0.6), 2)
             }
-            nearest[ch] = best
-            nearTail[ch] = tailBest
-            cost[ch] = row
+            nearest[s] = best
+            nearTail[s] = tailBest
         }
 
         var scored: [(String, Double)] = []
+        var top: [Double] = []   // the best `limit` scores so far
+        // The most the context bonus can take off a score (contextBonus is capped at 6).
+        let maxContext = previous == nil ? 0.0 : 0.2 * 6
         var row = [Double](repeating: 0, count: n)
+        var ideal: [CGPoint] = []
+        cost.withUnsafeBufferPointer { cost in
+        row.withUnsafeMutableBufferPointer { row in
         for f in firsts {
-            for e in byFirst[f] ?? [] {
+            for e in byFirst[f] {
                 // The last letter is near where the finger lifted, or the trace passed it near the
                 // end and ran on (overshooting the last key is common).
-                guard let last = e.letters.last, lasts.contains(last) || (nearTail[last] ?? .infinity) <= 0.9 else { continue }
+                let sl = e.slots
+                let last = Int(sl[sl.count - 1])
+                guard isLast[last] || nearTail[last] <= 0.9 else { continue }
+                // Every letter has a key the trace came near (infinity: no such key).
                 var ok = true
-                for ch in e.letters where (nearest[ch] ?? .infinity) > 1.8 { ok = false; break }
+                for x in sl where nearest[Int(x)] > 1.8 { ok = false; break }
                 guard ok else { continue }
-                let ideal = e.letters.compactMap { centers[$0] }
-                guard ideal.count == e.letters.count else { continue }
+                ideal.removeAll(keepingCapacity: true)
+                for x in sl { ideal.append(center[Int(x)]!) }
                 let idealLength = length(ideal)
                 if idealLength > 0, traceLength / idealLength > 3.5 || idealLength / max(traceLength, 1) > 2.2 { continue }
 
                 // Monotonic alignment of the letters, in order, to the trace. The first letter is
                 // near the start and the last near the end; trace left over before the first or
                 // after the last letter (a sloppy start, running past the last key) costs a little.
-                let L = e.letters.count
+                // Cheap parts of the score first. Context and the personal bonus can only lower it
+                // (by at most `maxBonus`) and stray only raises it, so a word whose floor is already
+                // worse than the current `limit`-th best can't make the list: skip the costly parts.
+                let ratio = idealLength > 0 ? Double(traceLength / idealLength) : 1
+                let lengthPenalty = abs(log(max(ratio, 0.01))) * 0.8
+                let freq = english ? e.costEN : e.costPT
+                let personal = min(1.5, 0.4 * log2(1 + Double(use[e.word] ?? 0)), max(0, freq - 0.6))
+                let floorBase = lengthPenalty + freq - personal - maxContext
+                let cutoff = top.count == limit ? top[limit - 1] : .infinity
+                if floorBase > cutoff { continue }
+
+                let L = sl.count
                 var align: Double
                 if L == 1 {
-                    let c = cost[e.letters[0]]!
-                    align = (c[0] + c[n - 1]) / 2
+                    let o = Int(sl[0]) * n
+                    align = (cost[o] + cost[o + n - 1]) / 2
                 } else {
-                    let c0 = cost[e.letters[0]]!
-                    for j in 0..<n { row[j] = j <= n / 5 ? c0[j] + Double(j) * stepUnits * 0.5 : .infinity }
+                    let o0 = Int(sl[0]) * n
+                    for j in 0..<n { row[j] = j <= n / 5 ? cost[o0 + j] + Double(j) * stepUnits * 0.5 : .infinity }
+                    // Costs only add up, so the row's minimum bounds the final alignment from below.
+                    let give = min(2.5, (cutoff - floorBase) / 1.3) * Double(L)
+                    var dead = false
                     for i in 1..<L {
-                        let c = cost[e.letters[i]]!
+                        let o = Int(sl[i]) * n
                         var best = Double.infinity
+                        var rowMin = Double.infinity
                         for j in 0..<n {
                             best = min(best, row[j])
-                            row[j] = best + c[j]
+                            row[j] = best + cost[o + j]
+                            rowMin = min(rowMin, row[j])
                         }
+                        if rowMin >= give { dead = true; break }
                     }
+                    if dead { continue }
                     var end = Double.infinity
                     for j in tailStart..<n { end = min(end, row[j] + Double(n - 1 - j) * stepUnits * 0.3) }
                     align = end / Double(L)
                 }
-                guard align < 2.5 else { continue }
+                guard align < 2.5, floorBase + align * 1.3 <= cutoff else { continue }
 
                 // Detours: how far the trace strays from the word's path.
                 var stray = 0.0
                 for p in path { stray += Double(distToPolyline(p, ideal) / unit) }
                 stray /= Double(n)
 
-                // Too short or too long a trace for this word (e.g. "três" for "testes").
-                let ratio = idealLength > 0 ? Double(traceLength / idealLength) : 1
-                let lengthPenalty = abs(log(max(ratio, 0.01))) * 0.8
+                // Too short or too long a trace for this word (e.g. "três" for "testes"): lengthPenalty.
                 // Words that often follow the previous one are likelier (from real sentences).
                 let context = 0.2 * (lexicon?.contextBonus(previous: previous, e.word) ?? 0)
-                // Words this user keeps choosing win close calls. Very common words ("que") don't
-                // need it, and must not drown out rarer words the user also uses.
-                let freq = english ? e.costEN : e.costPT
-                let personal = min(1.5, 0.4 * log2(1 + Double(use[e.word] ?? 0)), max(0, freq - 0.6))
+                // Words this user keeps choosing win close calls (personal, above). Very common words
+                // ("que") don't need it, and must not drown out rarer words the user also uses.
                 let score = align * 1.3 + stray + lengthPenalty + freq - context - personal
                 inspect?(e.word, align, stray, lengthPenalty, freq, score)
                 scored.append((e.word, score))
+                if score < cutoff {
+                    // Keep the best `limit` scores, sorted (each entry is a different word).
+                    let at = top.firstIndex { score < $0 } ?? top.count
+                    top.insert(score, at: at)
+                    if top.count > limit { top.removeLast() }
+                }
             }
+        }
+        }
         }
         scored.sort { $0.1 < $1.1 }
         var out: [String] = []
