@@ -32,7 +32,14 @@ final class CloudSync: NSObject, ObservableObject, CKSyncEngineDelegate, @unchec
         }
     }
 
-    @Published private(set) var status: Status = .off
+    @Published private(set) var status: Status = .off {
+        didSet {
+            #if DEBUG
+            // Store screenshots: the simulator has no iCloud account, so show sync as healthy.
+            if ProcessInfo.processInfo.environment["CLIPSTACK_DEMO_SYNC"] != nil, status != .upToDate { status = .upToDate }
+            #endif
+        }
+    }
     @Published private(set) var lastSync: Date?
 
     static var isEnabled: Bool {

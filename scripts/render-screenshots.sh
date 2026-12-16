@@ -1,10 +1,10 @@
 #!/bin/bash
 # Renders README screenshots (docs/*.png) from sample data. Never touches your real history:
-# a separate ClipStack instance runs with its own data folder in screenshot mode and quits.
+# a separate Carbonpad instance runs with its own data folder in screenshot mode and quits.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_BIN="${APP_BIN:-build/ClipStack.app/Contents/MacOS/ClipStack}"
+APP_BIN="${APP_BIN:-build/Carbonpad.app/Contents/MacOS/Carbonpad}"
 [ -x "$APP_BIN" ] || ./build.sh
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
