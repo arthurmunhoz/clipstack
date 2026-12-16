@@ -74,7 +74,7 @@ struct ClipWidgetView: View {
 
             if entry.rows.isEmpty {
                 Spacer()
-                Text(title == "Pinned" ? "Pin items in ClipStack to see them here." : "Nothing copied yet.")
+                Text(title == "Pinned" ? "Pin items in Carbonpad to see them here." : "Nothing copied yet.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
             } else {

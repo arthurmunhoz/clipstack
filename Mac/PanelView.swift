@@ -105,7 +105,7 @@ private struct TabStrip: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("New folder")
+                .help(Pro.canCreateFolders ? "New folder" : "New folder (Pro)")
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
@@ -216,7 +216,7 @@ private struct RowMenu: View {
                 Button(f.name) { controller.move(item, to: f.id) }
             }
             Divider()
-            Button("New Folder…") { controller.moveToNewFolder(item) }
+            Button(Pro.canCreateFolders ? "New Folder…" : "New Folder… (Pro)") { controller.moveToNewFolder(item) }
         }
         Button("Add to Paste Queue") { controller.addToQueue(item) }
         Divider()
@@ -405,7 +405,7 @@ private struct ProUpsellRow: View {
                 Text(hidden > 0 ? "\(hidden) older item\(hidden == 1 ? "" : "s") hidden" : "Free history keeps your last \(Pro.freeLimit) items")
                     .font(.system(size: 12, weight: .semibold))
             }
-            Text("Unlock unlimited history with ClipStack Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
+            Text("Unlock unlimited history with Carbonpad Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -98,10 +98,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setUpStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         guard let button = statusItem.button else { return }
-        let image = NSImage(systemSymbolName: "list.clipboard", accessibilityDescription: "ClipStack")
+        let image = NSImage(systemSymbolName: "list.clipboard", accessibilityDescription: "Carbonpad")
         image?.isTemplate = true
         button.image = image
-        button.toolTip = "ClipStack — click for history, right-click for menu"
+        button.toolTip = "Carbonpad — click for history, right-click for menu"
         button.target = self
         button.action = #selector(statusClicked(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -180,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem("Settings…", key: ",") { SettingsWindow.show() })
-        menu.addItem(ClosureMenuItem("Quit ClipStack", key: "q") { NSApp.terminate(nil) })
+        menu.addItem(ClosureMenuItem("Quit Carbonpad", key: "q") { NSApp.terminate(nil) })
     }
 
     // MARK: Main menu (only visible key equivalents for settings/editor windows)
@@ -193,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appMenu.addItem(ClosureMenuItem("Settings…", key: ",") { SettingsWindow.show() })
         appMenu.addItem(.separator())
         appMenu.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
-        appMenu.addItem(NSMenuItem(title: "Quit ClipStack", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appMenu.addItem(NSMenuItem(title: "Quit Carbonpad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appItem.submenu = appMenu
         main.addItem(appItem)
 

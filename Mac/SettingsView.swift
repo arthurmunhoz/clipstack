@@ -28,7 +28,7 @@ enum SettingsWindow {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640),
                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-            w.title = "ClipStack Settings"
+            w.title = "Carbonpad Settings"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView())
             w.center()
@@ -70,7 +70,7 @@ struct SettingsView: View {
                         .foregroundStyle(axTrusted ? .green : .orange)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(axTrusted ? "Accessibility access granted" : "Accessibility access needed")
-                        Text("Lets ClipStack press ⌘V for you after you pick an item.")
+                        Text("Lets Carbonpad press ⌘V for you after you pick an item.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -98,7 +98,7 @@ struct SettingsView: View {
                         Button("Sync Now") { Task { await CloudSync.shared.syncNow() } }
                     }
                 }
-                Text("Your history syncs through your private iCloud with the ClipStack iPhone app. "
+                Text("Your history syncs through your private iCloud with the Carbonpad iPhone app. "
                      + "Passwords and excluded apps are never recorded, so they never leave this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: { Text("iCloud") }
@@ -130,7 +130,7 @@ struct SettingsView: View {
 
             Section {
                 Toggle("Skip passwords and other private copies", isOn: $ignoreConcealed)
-                Text("Password managers mark copied passwords as private; ClipStack won't record them.")
+                Text("Password managers mark copied passwords as private; Carbonpad won't record them.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(excluded, id: \.self) { bundleID in
                     HStack {
@@ -160,10 +160,10 @@ struct SettingsView: View {
 
             Section {
                 if pro.isUnlocked {
-                    Label("ClipStack Pro is unlocked. Thank you!", systemImage: "checkmark.seal.fill")
+                    Label("Carbonpad Pro is unlocked. Thank you!", systemImage: "checkmark.seal.fill")
                         .foregroundStyle(.green)
                 } else {
-                    Text("The free version shows your last \(Pro.freeLimit) items. Pro unlocks unlimited history on your Mac and iPhone for \(pro.price ?? "$3.99"), one time.")
+                    Text("The free version keeps your last \(Pro.freeLimit) items and \(Pro.freePins) pinned items. Pro unlocks unlimited history, unlimited pins and folders on your Mac and iPhone for \(pro.price ?? "$3.99"), one time. No subscription.")
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button(pro.busy ? "Opening App Store…" : "Unlock Pro") { Task { await pro.purchase() } }
@@ -177,7 +177,7 @@ struct SettingsView: View {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
                 }
-            } header: { Text("ClipStack Pro") }
+            } header: { Text("Carbonpad Pro") }
 
             Section {
                 LabeledContent("Stored items", value: "\(store.items.count)")

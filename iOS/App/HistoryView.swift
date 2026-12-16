@@ -19,6 +19,8 @@ struct HistoryView: View {
     @State private var labelAfterPin = false
     @State private var clipboardChanged = false
     @State private var editMode: EditMode = .inactive
+    /// Why the Pro prompt is showing (a free limit the user just hit); nil hides it.
+    @State private var proPrompt: String?
     @ObservedObject private var pro = ProStore.shared
 
     /// The Pinned list can be arranged by dragging (not while searching).
@@ -64,7 +66,7 @@ struct HistoryView: View {
             .overlay { emptyState }
             .safeAreaInset(edge: .top, spacing: 0) { TabStrip(tab: $tab, folders: store.folders) }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search history")
-            .navigationTitle("ClipStack")
+            .navigationTitle("Carbonpad")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -102,6 +104,12 @@ struct HistoryView: View {
             } message: {
                 Text("Name it so you know what it is later. Labels sync to your Mac and are searchable.")
             }
+            .alert("Unlock Pro", isPresented: Binding(get: { proPrompt != nil }, set: { if !$0 { proPrompt = nil } })) {
+                Button(pro.busy ? "Opening App Store…" : "Unlock Pro for \(pro.price ?? "$3.99")") { Task { await pro.purchase() } }
+                Button("Not Now", role: .cancel) {}
+            } message: {
+                Text((proPrompt ?? "") + " One-time purchase, works on your iPhone and Mac.")
+            }
             .overlay(alignment: .bottom) {
                 if let m = toast.message { ToastView(message: m).padding(.bottom, 24) }
             }
@@ -119,7 +127,7 @@ struct HistoryView: View {
                 ContentUnavailableView {
                     Label("Nothing here yet", systemImage: "list.clipboard")
                 } description: {
-                    Text("Things you copy on your Mac show up here. On the iPhone, tap Paste, share to ClipStack, or use the ClipStack keyboard.")
+                    Text("Things you copy on your Mac show up here. On the iPhone, tap Paste, share to Carbonpad, or use the Carbonpad keyboard.")
                 }
             } else {
                 ContentUnavailableView("No items", systemImage: tab == .pinned ? "pin" : "folder",
@@ -171,7 +179,9 @@ struct HistoryView: View {
                 }
             }
             Divider()
-            Button { newFolderFor = item } label: { Label("New Folder…", systemImage: "folder.badge.plus") }
+            Button { newFolder(for: item) } label: {
+                Label("New Folder…", systemImage: Pro.canCreateFolders ? "folder.badge.plus" : "lock")
+            }
         } label: { Label("Move to Folder", systemImage: "folder") }
         Divider()
         Button(role: .destructive) { store.delete(item.id) } label: { Label("Delete", systemImage: "trash") }
@@ -187,10 +197,19 @@ struct HistoryView: View {
 
     /// Pinning an unlabeled item offers to name it, since pinned things are kept to be found later.
     private func togglePin(_ item: ClipItem) {
+        if !item.pinned && !Pro.canPin(pinnedCount: store.items.filter(\.pinned).count) {
+            proPrompt = "The free version keeps \(Pro.freePins) pinned items. Pro lets you pin as many as you want."
+            return
+        }
         store.setPinned(item.id, !item.pinned)
         if !item.pinned && item.label == nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { askLabel(item, afterPin: true) }
         }
+    }
+
+    private func newFolder(for item: ClipItem) {
+        if Pro.canCreateFolders { newFolderFor = item; return }
+        proPrompt = "Folders are part of Pro: sort your items into as many folders as you like. Free keeps \(Pro.freePins) pinned items."
     }
 
     private func askLabel(_ item: ClipItem, afterPin: Bool = false) {
@@ -268,7 +287,7 @@ struct ClipboardBanner: View {
                 .foregroundStyle(Color(uiColor: .clipStackTint))
             VStack(alignment: .leading, spacing: 2) {
                 Text("New on your clipboard").font(.subheadline.weight(.semibold))
-                Text("Save it to ClipStack and your Mac.").font(.caption).foregroundStyle(.secondary)
+                Text("Save it to Carbonpad and your Mac.").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
             PasteButton(supportedContentTypes: [.image, .url, .plainText]) { providers in
@@ -443,7 +462,7 @@ private struct ProUpsellRow: View {
             Label(hidden > 0 ? "\(hidden) older item\(hidden == 1 ? "" : "s") hidden" : "Free history keeps your last \(Pro.freeLimit) items",
                   systemImage: "lock.fill")
                 .font(.subheadline.weight(.semibold))
-            Text("Unlock unlimited history with ClipStack Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
+            Text("Unlock unlimited history with Carbonpad Pro for just \(pro.price ?? "$3.99"). One-time purchase, no subscription.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             HStack {

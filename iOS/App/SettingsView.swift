@@ -30,39 +30,39 @@ struct SettingsView: View {
                         }
                     }
                 } header: { Text("iCloud") } footer: {
-                    Text("Your history syncs through your private iCloud with ClipStack on your Mac, in both directions. Only you can see it.")
+                    Text("Your history syncs through your private iCloud with Carbonpad on your Mac, in both directions. Only you can see it.")
                 }
 
                 Section {
                     if pro.isUnlocked {
-                        Label("ClipStack Pro is unlocked. Thank you!", systemImage: "checkmark.seal.fill")
+                        Label("Carbonpad Pro is unlocked. Thank you!", systemImage: "checkmark.seal.fill")
                             .foregroundStyle(.green)
                     } else {
-                        Text("The free version shows your last \(Pro.freeLimit) items. Pro unlocks unlimited history on your iPhone and Mac for \(pro.price ?? "$3.99"), one time. No subscription.")
+                        Text("The free version keeps your last \(Pro.freeLimit) items and \(Pro.freePins) pinned items. Pro unlocks unlimited history, unlimited pins and folders on your iPhone and Mac for \(pro.price ?? "$3.99"), one time. No subscription.")
                             .font(.subheadline)
                         Button(pro.busy ? "Opening App Store…" : "Unlock Pro") { Task { await pro.purchase() } }
                             .disabled(pro.busy)
                         Button("Restore Purchase") { Task { await pro.restore() } }
                             .disabled(pro.busy)
                     }
-                } header: { Text("ClipStack Pro") }
+                } header: { Text("Carbonpad Pro") }
 
                 Section {
                     Step(n: 1, text: "Open **Settings → General → Keyboard → Keyboards**.")
-                    Step(n: 2, text: "Tap **Add New Keyboard…** and choose **ClipStack**.")
-                    Step(n: 3, text: "Tap **ClipStack** and turn on **Allow Full Access**, so it can read your history.")
-                    Step(n: 4, text: "In any app, hold 🌐 and pick ClipStack. Tap an item to type it.")
+                    Step(n: 2, text: "Tap **Add New Keyboard…** and choose **Carbonpad**.")
+                    Step(n: 3, text: "Tap **Carbonpad** and turn on **Allow Full Access**, so it can read your history.")
+                    Step(n: 4, text: "In any app, hold 🌐 and pick Carbonpad. Tap an item to type it.")
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     } label: { Label("Open Settings", systemImage: "gear") }
-                } header: { Text("ClipStack keyboard") } footer: {
-                    Text("Full Access is only used to read your ClipStack history on this iPhone. The keyboard never records what you type.")
+                } header: { Text("Carbonpad keyboard") } footer: {
+                    Text("Full Access is only used to read your Carbonpad history on this iPhone. The keyboard never records what you type.")
                 }
 
                 Section {
-                    Label("Tap **Paste** in ClipStack to save what you copied.", systemImage: "doc.on.clipboard")
-                    Label("In any app, **Share → ClipStack** saves text, links and images.", systemImage: "square.and.arrow.up")
-                    Label("Shortcuts: **Save Clipboard to ClipStack** can run from Back Tap or an automation.", systemImage: "square.2.layers.3d")
+                    Label("Tap **Paste** in Carbonpad to save what you copied.", systemImage: "doc.on.clipboard")
+                    Label("In any app, **Share → Carbonpad** saves text, links and images.", systemImage: "square.and.arrow.up")
+                    Label("Shortcuts: **Save Clipboard to Carbonpad** can run from Back Tap or an automation.", systemImage: "square.2.layers.3d")
                 } header: { Text("Saving on iPhone") } footer: {
                     Text("iOS doesn't let apps watch the clipboard in the background, so on the iPhone you choose what to save.")
                 }
@@ -82,7 +82,7 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 } footer: {
                     VStack(spacing: 6) {
-                        Text("ClipStack · Blue Devils")
+                        Text("Carbonpad · Blue Devils")
                         Text("Keyboard word lists: FrequencyWords by Hermit Dave (CC BY-SA 4.0); word pairs from Tatoeba (CC BY 2.0 FR); emoji keywords from Unicode CLDR (Unicode License v3)")
                             .font(.caption2)
                     }

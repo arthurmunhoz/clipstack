@@ -84,8 +84,8 @@ struct ShareCard: View {
         switch model.state {
         case .reading: return "Saving…"
         case .saving: return "Sending to your Mac…"
-        case .saved(let synced): return synced ? "Saved — on your Mac too" : "Saved to ClipStack"
-        case .failed: return "Nothing ClipStack can save"
+        case .saved(let synced): return synced ? "Saved — on your Mac too" : "Saved to Carbonpad"
+        case .failed: return "Nothing Carbonpad can save"
         }
     }
 }

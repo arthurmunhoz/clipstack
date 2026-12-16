@@ -72,7 +72,7 @@ enum Paster {
         guard hasAccessibility else {
             // The item is already on the clipboard; explain instead of re-prompting every time.
             Toast.show("Copied — press ⌘V to paste",
-                       detail: "Turn on ClipStack in Accessibility settings to paste automatically. Click here.") {
+                       detail: "Turn on Carbonpad in Accessibility settings to paste automatically. Click here.") {
                 openAccessibilitySettings()
             }
             return

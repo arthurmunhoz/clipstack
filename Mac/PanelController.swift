@@ -172,7 +172,35 @@ final class PanelController: NSObject {
         Paster.use(item, mode: mode, target: targetApp, paste: paste)
     }
 
-    func togglePin(_ item: ClipItem) { ClipStore.shared.setPinned(item.id, !item.pinned) }
+    func togglePin(_ item: ClipItem) {
+        if !item.pinned && !Pro.canPin(pinnedCount: ClipStore.shared.items.filter(\.pinned).count) {
+            offerPro("The free version keeps \(Pro.freePins) pinned items. Pro lets you pin as many as you want.")
+            return
+        }
+        ClipStore.shared.setPinned(item.id, !item.pinned)
+    }
+
+    /// A free limit was hit: explain it and offer the one-time Pro purchase.
+    func offerPro(_ reason: String) {
+        // Always called from menu/key handlers on the main thread.
+        let (pro, price) = MainActor.assumeIsolated { (ProStore.shared, ProStore.shared.price) }
+        suppressAutoClose = true
+        defer { suppressAutoClose = false }
+        panel.orderOut(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Unlock Pro"
+        alert.informativeText = reason + " One-time purchase, works on your Mac and iPhone."
+        alert.addButton(withTitle: "Unlock Pro for \(price ?? "$3.99")")
+        alert.addButton(withTitle: "Not Now")
+        if alert.runModal() == .alertFirstButtonReturn {
+            close()
+            Task { await pro.purchase() }
+        } else {
+            panel.makeKeyAndOrderFront(nil)
+            if let f = model.searchField { panel.makeFirstResponder(f) }
+        }
+    }
 
     /// Names an item ("AWS staging key") so you know what it is later. Labels are searchable.
     func editLabel(_ item: ClipItem) {
@@ -197,6 +225,10 @@ final class PanelController: NSObject {
     func move(_ item: ClipItem, to folder: Int64?) { ClipStore.shared.setFolder(item.id, folder) }
 
     func moveToNewFolder(_ item: ClipItem?) {
+        guard Pro.canCreateFolders else {
+            offerPro("Folders are part of Pro: sort your items into as many folders as you like. Free keeps \(Pro.freePins) pinned items.")
+            return
+        }
         guard let name = prompt(title: "New Folder", message: "Folders keep items permanently.", initial: "") else { return }
         guard let id = ClipStore.shared.createFolder(name) else { return }
         if let item { ClipStore.shared.setFolder(item.id, id) }

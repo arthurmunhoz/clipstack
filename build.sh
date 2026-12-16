@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds ClipStack for Mac into ./build. Pass --install to copy it to /Applications and launch it.
+# Builds Carbonpad (formerly ClipStack) for Mac into ./build. Pass --install to copy it to /Applications and launch it.
 # Pass --ios to build and install the iPhone app on a connected device instead (CLIPSTACK_DEVICE=<udid>).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -22,15 +22,15 @@ fi
 
 xcodebuild -project ClipStack.xcodeproj -scheme ClipStack-Mac -configuration Release \
   -derivedDataPath "$DERIVED" -allowProvisioningUpdates -quiet build
-rm -rf build/ClipStack.app
-cp -R "$DERIVED/Build/Products/Release/ClipStack.app" build/ClipStack.app
-echo "Built build/ClipStack.app"
+rm -rf build/Carbonpad.app
+cp -R "$DERIVED/Build/Products/Release/Carbonpad.app" build/Carbonpad.app
+echo "Built build/Carbonpad.app"
 
 if [ "${1:-}" = "--install" ]; then
-  DEST="/Applications/ClipStack.app"
-  pkill -x ClipStack 2>/dev/null && sleep 0.5 || true
+  DEST="/Applications/Carbonpad.app"
+  pkill -x ClipStack 2>/dev/null; pkill -x Carbonpad 2>/dev/null && sleep 0.5 || true
   rm -rf "$DEST"
-  cp -R build/ClipStack.app "$DEST"
+  cp -R build/Carbonpad.app "$DEST"
   open "$DEST"
   echo "Installed and launched $DEST"
 fi

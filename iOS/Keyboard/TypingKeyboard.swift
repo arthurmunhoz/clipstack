@@ -16,6 +16,8 @@ final class TypingKeyboardView: UIView {
         var moveCursor: (Int) -> Void = { _ in }
         /// Globe key touches go to the system (tap: next keyboard, hold: keyboard list).
         var globe: (UIView, UIEvent?) -> Void = { _, _ in }
+        /// Grows the keyboard by this much (the emoji search's results row), 0 to restore.
+        var setExtraHeight: (CGFloat) -> Void = { _ in }
     }
 
     enum Layer { case letters, numbers, symbols, pad }
@@ -195,8 +197,11 @@ final class TypingKeyboardView: UIView {
         let w = bounds.width
         // Inset from the sides and top so the pills follow the keyboard's rounded corners.
         // 8pt above the chips, the same as between the chips and the keys (top = topBarHeight + 4).
-        topBar.frame = CGRect(x: 16, y: 8, width: w - 32, height: topBarHeight - 12)
-        let top = topBarHeight + 4
+        // While searching emoji, the results row sits above the search field (like Apple's).
+        let extra: CGFloat = emojiQuery != nil ? Self.searchRowHeight : 0
+        emojiResults.frame = CGRect(x: 8, y: 4, width: w - 16, height: Self.searchRowHeight - 4)
+        topBar.frame = CGRect(x: 16, y: 8 + extra, width: w - 32, height: topBarHeight - 12)
+        let top = topBarHeight + 4 + extra
         if keyLayer == .pad { return layoutPad(top: top) }
         let rowH = min(44, (bounds.height - top - 4 - 3 * rowGap) / 4)
         let unit = (w - 2 * pad - 9 * gap) / 10
@@ -298,6 +303,7 @@ final class TypingKeyboardView: UIView {
 
     /// The bar shows suggestions while a word is being typed, otherwise the recent items.
     private func renderTopBar() {
+        if emojiQuery != nil { return renderEmojiSearchBar() }
         let word = currentWord()
         var items: [String] = []
         var revert: String?
@@ -563,7 +569,7 @@ final class TypingKeyboardView: UIView {
         topBar.addArrangedSubview(clips)
         if items.isEmpty {
             let hint = UILabel()
-            hint.text = hasFullAccess ? "Copy something to see it here" : "Allow Full Access to see your ClipStack history"
+            hint.text = hasFullAccess ? "Copy something to see it here" : "Allow Full Access to see your Carbonpad history"
             hint.font = .preferredFont(forTextStyle: .footnote)
             hint.textColor = .secondaryLabel
             topBar.addArrangedSubview(hint)
@@ -716,7 +722,7 @@ final class TypingKeyboardView: UIView {
             // A swipe can start from a letter when no other letter is held (a held shift or a
             // lingering space doesn't block it).
             let otherLetters = active.filter { $0.key !== t && { if case .char = $0.value.kind { return true } else { return false } }($0) }
-            if case .char = key.kind, keyLayer == .letters, otherLetters.isEmpty, swipeTouch == nil || swipeTouch?.phase == .ended {
+            if case .char = key.kind, keyLayer == .letters, emojiQuery == nil, otherLetters.isEmpty, swipeTouch == nil || swipeTouch?.phase == .ended {
                 swipeTouch = t
                 swiping = false
                 swipePoints = [t.location(in: self)]
@@ -931,11 +937,13 @@ final class TypingKeyboardView: UIView {
             }
             type(display(s))
         case .space: typeSpace()
+        case .ret where emojiQuery != nil: endEmojiSearch(backToPanel: false)
         case .ret: actions.insert("\n"); lastCorrection = nil; afterEdit()
         case .shift: tapShift()
         case .layerSwitch: setLayer(keyLayer == .letters ? .numbers : .letters); updateAutoShift()
         case .symbolSwitch: setLayer(keyLayer == .numbers ? .symbols : .numbers)
         case .clips: actions.showClips()
+        case .emoji where emojiQuery != nil: endEmojiSearch(backToPanel: true)
         case .emoji: showEmoji()
         case .delete, .globe: break
         }
@@ -969,6 +977,7 @@ final class TypingKeyboardView: UIView {
     // MARK: Typing
 
     private func type(_ s: String) {
+        if emojiQuery != nil { return typeEmojiQuery(s) }
         if [".", ",", "?", "!", ";", ":"].contains(s), lastSwipe == nil { autocorrectCurrentWord() }
         // Like Gboard: tapping a letter right after a swiped word starts a new word.
         if lastSwipe != nil, s.first?.isLetter == true { actions.insert(" ") }
@@ -982,6 +991,10 @@ final class TypingKeyboardView: UIView {
 
     /// Space; a double space after a word becomes ". " like the system keyboard.
     private func typeSpace() {
+        if let q = emojiQuery {
+            if !q.isEmpty, !q.hasSuffix(" ") { typeEmojiQuery(" ") }
+            return
+        }
         let before = actions.contextBefore() ?? ""
         if before.hasSuffix(" "), let prev = before.dropLast().last, prev.isLetter || prev.isNumber {
             actions.deleteBackward()
@@ -1005,6 +1018,10 @@ final class TypingKeyboardView: UIView {
     }
 
     private func deleteOnce() {
+        if let q = emojiQuery {
+            if !q.isEmpty { emojiQuery = String(q.dropLast()); renderEmojiSearchBar() }
+            return
+        }
         if let ls = lastSwipe, currentWord() == ls.word {
             TestLog.write("unswipe \(ls.word)")
             retypingSwipe = true
@@ -1029,7 +1046,7 @@ final class TypingKeyboardView: UIView {
 
     /// Capitalizes the first letter of a sentence.
     func updateAutoShift() {
-        guard shift != .lock, keyLayer == .letters else { return }
+        guard shift != .lock, keyLayer == .letters, emojiQuery == nil else { return }
         let before = actions.contextBefore() ?? ""
         let trimmed = before.trimmingCharacters(in: .whitespaces)
         let start = before.isEmpty || before.hasSuffix("\n")
@@ -1133,10 +1150,143 @@ final class TypingKeyboardView: UIView {
         }
         panel.onDelete = { [weak self] in self?.feedback(); self?.deleteOnce() }
         panel.onABC = { [weak self] in self?.feedback(); self?.hideEmoji() }
+        panel.onSearch = { [weak self] in self?.feedback(); self?.startEmojiSearch() }
         addSubview(panel)
         emojiPanel = panel
         keys.forEach { $0.cap.isHidden = true }
         topBar.isHidden = true
+    }
+
+    // MARK: Emoji search
+    // A keyboard can't host a working text field, so while searching the letter keys type the
+    // query (shown in the top bar) instead of into the app, like Apple's emoji search.
+
+    /// The emoji search text while searching; nil when not searching.
+    private var emojiQuery: String?
+
+    private func startEmojiSearch() {
+        hideEmoji()
+        emojiQuery = ""
+        if keyLayer != .letters { setLayer(.letters) }
+        if shift != .off { shift = .off; refreshCaps() }
+        nextLetterOdds = [:]
+        actions.setExtraHeight(Self.searchRowHeight)
+        renderEmojiSearchBar()
+    }
+
+    private func endEmojiSearch(backToPanel: Bool) {
+        feedback()
+        emojiQuery = nil
+        shownSuggestions = nil
+        emojiResults.isHidden = true
+        actions.setExtraHeight(0)
+        setNeedsLayout()
+        if backToPanel { showEmoji() } else { afterEdit() }
+    }
+
+    private func typeEmojiQuery(_ s: String) {
+        emojiQuery = (emojiQuery ?? "") + s.lowercased()
+        if shift == .once { shift = .off; refreshCaps() }
+        if keyLayer != .letters, s == " " { setLayer(.letters) }
+        renderEmojiSearchBar()
+    }
+
+    private static let searchRowHeight: CGFloat = 48
+    /// The matching emoji, in a row above the search field while searching.
+    private lazy var emojiResults: UIScrollView = {
+        let v = UIScrollView()
+        v.showsHorizontalScrollIndicator = false
+        v.alwaysBounceHorizontal = true
+        v.isHidden = true
+        addSubview(v)
+        return v
+    }()
+    private let searchCursor = UIView()
+
+    /// Row 1: the matches (recent emoji before anything is typed). Row 2: [×] [🔍 query|].
+    private func renderEmojiSearchBar() {
+        guard let query = emojiQuery else { return }
+        shownSuggestions = nil
+
+        // Search field
+        topBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        topBar.distribution = .fill
+        let fieldBox = UIView()
+        fieldBox.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.16) : .white }
+        fieldBox.layer.cornerRadius = 17
+        fieldBox.layer.cornerCurve = .continuous
+        let glass = UIImageView(image: UIImage(systemName: "magnifyingglass", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium)))
+        glass.tintColor = .secondaryLabel
+        glass.setContentHuggingPriority(.required, for: .horizontal)
+        let field = UILabel()
+        field.font = .systemFont(ofSize: 16)
+        field.lineBreakMode = .byTruncatingHead
+        field.text = query.isEmpty ? "Search Emoji" : query
+        field.textColor = query.isEmpty ? .secondaryLabel : .label
+        searchCursor.backgroundColor = .tintColor
+        searchCursor.layer.removeAllAnimations()
+        let blink = CABasicAnimation(keyPath: "opacity")
+        blink.fromValue = 1; blink.toValue = 0; blink.duration = 0.5
+        blink.autoreverses = true; blink.repeatCount = .infinity
+        blink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        searchCursor.layer.add(blink, forKey: "blink")
+        searchCursor.translatesAutoresizingMaskIntoConstraints = false
+        // The cursor goes before the placeholder, after typed text.
+        let row = UIStackView(arrangedSubviews: query.isEmpty ? [glass, searchCursor, field] : [glass, field, searchCursor])
+        row.spacing = 4
+        row.setCustomSpacing(6, after: glass)
+        row.alignment = .center
+        row.translatesAutoresizingMaskIntoConstraints = false
+        fieldBox.addSubview(row)
+        NSLayoutConstraint.activate([
+            searchCursor.widthAnchor.constraint(equalToConstant: 2),
+            searchCursor.heightAnchor.constraint(equalToConstant: 20),
+            row.leadingAnchor.constraint(equalTo: fieldBox.leadingAnchor, constant: 10),
+            row.trailingAnchor.constraint(lessThanOrEqualTo: fieldBox.trailingAnchor, constant: -10),
+            row.centerYAnchor.constraint(equalTo: fieldBox.centerYAnchor),
+        ])
+        topBar.addArrangedSubview(fieldBox)
+
+        var close = Self.barConfig(symbol: "xmark", title: nil, tint: false)
+        close.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        close.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
+        let closeButton = UIButton(configuration: close)
+        closeButton.addAction(UIAction { [weak self] _ in self?.endEmojiSearch(backToPanel: true) }, for: .touchUpInside)
+        closeButton.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        topBar.addArrangedSubview(closeButton)
+
+        // Results
+        let results = query.isEmpty
+            ? (UserDefaults.standard.stringArray(forKey: "recentEmoji") ?? ["😂", "❤️", "👍", "🙏", "😊", "😍", "🔥", "😭"])
+            : EmojiWords.shared.search(query, english: english)
+        emojiResults.subviews.forEach { $0.removeFromSuperview() }
+        let h = Self.searchRowHeight - 4
+        var x: CGFloat = 0
+        if results.isEmpty {
+            let none = UILabel(frame: CGRect(x: 10, y: 0, width: 240, height: h))
+            none.text = "No emoji found"
+            none.font = .preferredFont(forTextStyle: .subheadline)
+            none.textColor = .secondaryLabel
+            emojiResults.addSubview(none)
+        }
+        for e in results {
+            let b = UIButton(type: .system)
+            b.setTitle(e, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 30)
+            b.frame = CGRect(x: x, y: 0, width: 44, height: h)
+            b.addAction(UIAction { [weak self] _ in
+                self?.feedback()
+                self?.actions.insert(e)
+                EmojiPanelView.noteRecent(e)
+            }, for: .touchUpInside)
+            emojiResults.addSubview(b)
+            x += 44
+        }
+        emojiResults.contentSize = CGSize(width: x, height: h)
+        emojiResults.contentOffset = .zero
+        emojiResults.isHidden = false
+        bringSubviewToFront(emojiResults)
+        setNeedsLayout()
     }
 
     private func hideEmoji() {
@@ -1150,6 +1300,12 @@ final class TypingKeyboardView: UIView {
     func reset() {
         TouchLog.removeOldLog()
         decoder.preload()
+        if emojiQuery != nil {
+            emojiQuery = nil
+            emojiResults.isHidden = true
+            actions.setExtraHeight(0)
+        }
+        shownSuggestions = nil
         hideEmoji()
         keyLayer = initialLayer
         shift = .off

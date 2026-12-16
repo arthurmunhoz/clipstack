@@ -12,8 +12,8 @@ settings:
     DEVELOPMENT_TEAM: R87YC3Q5W2
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.0"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "2.1"
+    CURRENT_PROJECT_VERSION: "7"
     DEAD_CODE_STRIPPING: YES
 
 targets:
@@ -26,8 +26,8 @@ targets:
     info:
       path: Mac/Info.plist
       properties:
-        CFBundleName: ClipStack
-        CFBundleDisplayName: ClipStack
+        CFBundleName: Carbonpad
+        CFBundleDisplayName: Carbonpad
         CFBundleIconFile: AppIcon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -49,7 +49,7 @@ targets:
         com.apple.security.files.user-selected.read-only: true
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.bluedevils.clipstack
-      PRODUCT_NAME: ClipStack
+      PRODUCT_NAME: Carbonpad
       CODE_SIGN_IDENTITY: Apple Development
       ENABLE_HARDENED_RUNTIME: YES
       COMBINE_HIDPI_IMAGES: YES
@@ -68,7 +68,7 @@ targets:
     info:
       path: iOS/App/Info.plist
       properties:
-        CFBundleDisplayName: ClipStack
+        CFBundleDisplayName: Carbonpad
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -103,7 +103,7 @@ targets:
     info:
       path: iOS/Keyboard/Info.plist
       properties:
-        CFBundleDisplayName: ClipStack
+        CFBundleDisplayName: Carbonpad
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -139,7 +139,7 @@ targets:
     info:
       path: iOS/Share/Info.plist
       properties:
-        CFBundleDisplayName: ClipStack
+        CFBundleDisplayName: Carbonpad
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -172,7 +172,7 @@ targets:
     info:
       path: iOS/Widget/Info.plist
       properties:
-        CFBundleDisplayName: ClipStack
+        CFBundleDisplayName: Carbonpad
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

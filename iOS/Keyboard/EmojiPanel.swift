@@ -6,15 +6,19 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
     var onEmoji: (String) -> Void = { _ in }
     var onDelete: () -> Void = {}
     var onABC: () -> Void = {}
+    /// The search field was tapped: the keyboard types the query (a keyboard can't use a text field).
+    var onSearch: () -> Void = {}
 
     private struct Category { let title: String; let symbol: String; let emoji: [String] }
     private let categories: [Category]
     private var collection: UICollectionView!
     private let bar = UIStackView()
+    private let searchButton = UIButton(type: .system)
     private var categoryButtons: [UIButton] = []
     private var deleteTimer: Timer?
     private static let recentsKey = "recentEmoji"
     private static let barHeight: CGFloat = 40
+    private static let searchHeight: CGFloat = 34
 
     override init(frame: CGRect) {
         let recents = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
@@ -38,6 +42,22 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
         collection.delegate = self
         collection.register(EmojiCell.self, forCellWithReuseIdentifier: "e")
         addSubview(collection)
+
+        var sc = UIButton.Configuration.plain()
+        sc.image = UIImage(systemName: "magnifyingglass", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium))
+        sc.imagePadding = 6
+        var title = AttributedString("Search Emoji")
+        title.font = .systemFont(ofSize: 16)
+        sc.attributedTitle = title
+        sc.baseForegroundColor = .secondaryLabel
+        sc.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10)
+        searchButton.configuration = sc
+        searchButton.contentHorizontalAlignment = .leading
+        searchButton.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.12) : UIColor(white: 0, alpha: 0.07) }
+        searchButton.layer.cornerRadius = Self.searchHeight / 2
+        searchButton.layer.cornerCurve = .continuous
+        searchButton.addAction(UIAction { [weak self] _ in self?.onSearch() }, for: .touchUpInside)
+        addSubview(searchButton)
 
         bar.axis = .horizontal
         bar.distribution = .equalSpacing
@@ -90,7 +110,9 @@ final class EmojiPanelView: UIView, UICollectionViewDataSource, UICollectionView
     override func layoutSubviews() {
         super.layoutSubviews()
         let barH = Self.barHeight
-        collection.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - barH - 4)
+        searchButton.frame = CGRect(x: 12, y: 8, width: bounds.width - 24, height: Self.searchHeight)
+        let top = Self.searchHeight + 14
+        collection.frame = CGRect(x: 0, y: top, width: bounds.width, height: bounds.height - barH - 4 - top)
         collection.contentInset = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
         bar.frame = CGRect(x: 14, y: bounds.height - barH - 2, width: bounds.width - 28, height: barH)
     }

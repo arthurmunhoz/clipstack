@@ -4,6 +4,8 @@ import UIKit
 
 /// The ClipStack keyboard: your history as a keyboard. Tap an item to type it into any app.
 final class KeyboardViewController: UIInputViewController {
+    /// The keyboard's height; the emoji search adds a row while it's open.
+    private var heightConstraint: NSLayoutConstraint?
     private var host: UIHostingController<KeyboardView>?
     private let typing = TypingKeyboardView()
     private let model = KeyboardModel()
@@ -49,7 +51,8 @@ final class KeyboardViewController: UIInputViewController {
             globe: { [weak self] view, event in
                 guard let self, let event else { return }
                 self.handleInputModeList(from: view, with: event)
-            }
+            },
+            setExtraHeight: { [weak self] extra in self?.heightConstraint?.constant = 262 + extra }
         )
 
         let host = UIHostingController(rootView: KeyboardView(model: model, controller: self))
@@ -69,6 +72,7 @@ final class KeyboardViewController: UIInputViewController {
         let height = view.heightAnchor.constraint(equalToConstant: 262)
         height.priority = .defaultHigh
         height.isActive = true
+        heightConstraint = height
         host.didMove(toParent: self)
         self.host = host
 
@@ -333,7 +337,7 @@ struct KeyboardView: View {
         VStack(spacing: 10) {
             Image(systemName: "lock.shield").font(.title).foregroundStyle(Color(uiColor: .clipStackTint))
             Text("Turn on Full Access").font(.headline)
-            Text("Settings → General → Keyboard → Keyboards → ClipStack → Allow Full Access. ClipStack needs it to read your history; it never records what you type.")
+            Text("Settings → General → Keyboard → Keyboards → Carbonpad → Allow Full Access. Carbonpad needs it to read your history; it never records what you type.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text("You can still type with the ABC key.").font(.caption).foregroundStyle(.secondary)
         }

@@ -3,14 +3,16 @@ import Foundation
 import StoreKit
 #endif
 
-/// ClipStack Pro: a one-time purchase that removes the free history limit. iCloud sync is free for
-/// everyone (App Review guideline 4.10: no charging for built-in capabilities).
+/// Pro: a one-time purchase that removes the free limits (history length, pins, folders). iCloud sync
+/// is free for everyone (App Review guideline 4.10: no charging for built-in capabilities).
 /// The flag is cached in SharedDefaults so extensions (which can't use StoreKit) can read it;
 /// the app refreshes it from StoreKit on every launch.
 enum Pro {
     static let productID = "com.bluedevils.clipstack.pro"
     /// How many recent items the free version shows in "All" (and searches).
-    static let freeLimit = 25
+    static let freeLimit = 15
+    /// How many items the free version can keep pinned. Existing pins over the limit stay pinned.
+    static let freePins = 3
     static let unlockedKey = "proUnlocked"
 
     static var isUnlocked: Bool { SharedDefaults.store.bool(forKey: unlockedKey) }
@@ -19,6 +21,12 @@ enum Pro {
     static func visible(_ items: [ClipItem]) -> [ClipItem] {
         isUnlocked ? items : Array(items.prefix(freeLimit))
     }
+
+    /// Whether one more item can be pinned (free: up to `freePins`).
+    static func canPin(pinnedCount: Int) -> Bool { isUnlocked || pinnedCount < freePins }
+
+    /// Creating folders is Pro. Folders made before (or synced in) keep working.
+    static var canCreateFolders: Bool { isUnlocked }
 
     /// Items stored but hidden behind Pro.
     static func hiddenCount(_ items: [ClipItem]) -> Int {
@@ -112,7 +120,7 @@ final class ProStore: ObservableObject {
         defer { busy = false }
         do { try await AppStore.sync() } catch { lastError = error.localizedDescription }
         await refresh()
-        if !isUnlocked && lastError == nil { lastError = "No ClipStack Pro purchase was found for this Apple Account." }
+        if !isUnlocked && lastError == nil { lastError = "No Carbonpad Pro purchase was found for this Apple Account." }
     }
 
     private func setUnlocked(_ value: Bool) {
